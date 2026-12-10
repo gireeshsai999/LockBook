@@ -1,0 +1,20 @@
+# Dependencies
+node_modules/
+apps/web/node_modules/
+
+# Build outputs
+apps/web/dist/
+apps/web/playwright-report/
+apps/web/test-results/
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+apps/web/.env
+apps/web/.env.local
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db
