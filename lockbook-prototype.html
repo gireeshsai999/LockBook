@@ -1,0 +1,841 @@
+<title>Lockbook</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: a passbook. Auth is a split card (what protects you | the form). The vault is a ruled ledger of expandable entries, each showing its fields as dated rows. */
+:root{
+  --bg:#E8EDF1; --surface:#F7F9FA; --raised:#FFFFFF; --ink:#10202E; --muted:#526372; --line:#CBD5DD;
+  --accent:#0B6B5B; --accent-ink:#FFFFFF; --accent-soft:#D7ECE6;
+  --panel:#0F2133; --panel-ink:#E3ECF2; --panel-muted:#9DB0BF; --panel-line:#27405A;
+  --warn:#8A5200; --warn-soft:#F7E6C4; --bad:#B3261E; --bad-soft:#F8DAD7; --ok:#1B7A43;
+  --font-display:'Bricolage Grotesque','Segoe UI',system-ui,sans-serif;
+  --font-body:'IBM Plex Sans','Segoe UI',system-ui,sans-serif;
+  --font-mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+  --r-sm:4px; --r-md:8px;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0A141D; --surface:#0F1D29; --raised:#14263A; --ink:#E3ECF2; --muted:#95A7B6; --line:#243A4D;
+  --accent:#3CC0A0; --accent-ink:#04201A; --accent-soft:#12372F;
+  --panel:#0C1B2A; --panel-ink:#E3ECF2; --panel-muted:#9DB0BF; --panel-line:#27405A;
+  --warn:#E3B04B; --warn-soft:#3A2D10; --bad:#FF8F85; --bad-soft:#40201E; --ok:#5ED08A; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0A141D; --surface:#0F1D29; --raised:#14263A; --ink:#E3ECF2; --muted:#95A7B6; --line:#243A4D;
+  --accent:#3CC0A0; --accent-ink:#04201A; --accent-soft:#12372F;
+  --panel:#0C1B2A; --panel-ink:#E3ECF2; --panel-muted:#9DB0BF; --panel-line:#27405A;
+  --warn:#E3B04B; --warn-soft:#3A2D10; --bad:#FF8F85; --bad-soft:#40201E; --ok:#5ED08A; color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 var(--font-body);
+  padding-block:28px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3{font-family:var(--font-display);margin:0;text-wrap:balance;letter-spacing:-.01em;line-height:1.15}
+p{margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+.wrap{max-width:980px;margin:0 auto}
+.mono{font-family:var(--font-mono)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:8px 16px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--raised);cursor:pointer;font-weight:500;transition:background .15s,border-color .15s}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.danger{background:var(--bad);border-color:var(--bad);color:#fff}
+.btn.quiet{border-color:transparent;background:transparent;color:var(--muted)}
+.btn.quiet:hover{color:var(--ink);background:var(--accent-soft)}
+.btn.sm{min-height:32px;padding:4px 10px;font-size:13px}
+.btn[disabled]{opacity:.55;cursor:progress}
+.link{background:none;border:0;padding:0;color:var(--accent);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+
+.stack{display:flex;flex-direction:column;gap:16px}
+.field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.field>label,.lbl{font-size:13px;font-weight:600;letter-spacing:.01em}
+.input{width:100%;min-height:42px;padding:8px 12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm)}
+.input:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px var(--accent-soft)}
+.row-input{display:flex;gap:8px;min-width:0}
+.row-input .input{flex:1;min-width:0}
+.hint{font-size:13px;color:var(--muted)}
+.ferr{font-size:13px;color:var(--bad);font-weight:500}
+.ferr:empty{display:none}
+.input[aria-invalid="true"]{border-color:var(--bad);box-shadow:0 0 0 3px var(--bad-soft)}
+.err{font-size:13px;color:var(--bad);background:var(--bad-soft);padding:10px 12px;border-radius:var(--r-sm)}
+.err ul{margin:0;padding-left:18px}
+.note{font-size:13px;background:var(--accent-soft);padding:10px 12px;border-radius:var(--r-sm)}
+.note.warn{background:var(--warn-soft);color:var(--warn)}
+.meter{height:5px;background:var(--line);border-radius:3px;overflow:hidden}
+.meter span{display:block;height:100%;width:0;background:var(--bad);transition:width .2s,background .2s}
+.meter-row{display:flex;align-items:center;gap:10px}.meter-row .meter{flex:1}.meter-row small{font-size:12px;color:var(--muted);min-width:46px;text-align:right}
+
+.auth{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden;background:var(--raised);box-shadow:0 18px 40px -28px rgba(8,20,32,.5)}
+.brand-panel{background:var(--panel);color:var(--panel-ink);padding:36px 32px;display:flex;flex-direction:column;gap:26px}
+.brand-panel h1{font-size:30px}
+.brand-panel .lead{color:var(--panel-muted)}
+.mark{display:flex;align-items:center;gap:10px;font-family:var(--font-display);font-weight:700;font-size:19px}
+.mark svg{width:30px;height:30px}
+.layers{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.layers li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px;padding:14px 0;border-top:1px solid var(--panel-line)}
+.layers b{display:block;font-weight:600}
+.layers span{color:var(--panel-muted);font-size:13.5px}
+.layers .n{font-family:var(--font-mono);color:#6FD6BC;font-size:13px;padding-top:2px}
+.fine{font-size:12.5px;color:var(--panel-muted);margin-top:auto}
+.form-panel{padding:30px 34px 34px;min-width:0}
+.form-panel h2{font-size:22px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:22px}
+.tab{background:none;border:0;border-bottom:2px solid transparent;padding:10px 14px;margin-bottom:-1px;cursor:pointer;color:var(--muted);font-weight:600}
+.tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+.qbox{border:1px solid var(--line);border-radius:var(--r-sm);padding:14px;display:flex;flex-direction:column;gap:12px;background:var(--surface)}
+.qbox .qhead{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.qitem{display:flex;flex-direction:column;gap:6px}
+.qitem label{font-size:14px}
+.qitem .qn{font-family:var(--font-mono);font-size:12px;color:var(--muted);margin-right:6px}
+
+.top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-bottom:18px;border-bottom:1px solid var(--line)}
+.top .mark{margin-right:auto;color:var(--ink)}
+.who{font-family:var(--font-mono);font-size:13px;color:var(--muted)}
+.summary{display:flex;flex-wrap:wrap;gap:6px 22px;align-items:baseline;padding:18px 0 4px}
+.summary h2{font-size:26px}
+.summary .stats{display:flex;gap:8px;flex-wrap:wrap;align-items:center;color:var(--muted);font-size:13.5px}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;padding:14px 0}
+.toolbar .input{flex:1;min-width:200px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;padding-bottom:14px}
+.chip{border:1px solid var(--line);background:transparent;border-radius:999px;padding:4px 12px;font-size:13px;cursor:pointer;color:var(--muted)}
+.chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.chip small{font-family:var(--font-mono);margin-left:4px;opacity:.8}
+.list{border:1px solid var(--line);border-radius:var(--r-md);background:var(--raised);overflow:hidden}
+.entry+.entry{border-top:1px solid var(--line)}
+.entry-head{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:14px;align-items:center;width:100%;padding:14px 16px;background:none;border:0;text-align:left;cursor:pointer}
+.entry-head:hover{background:var(--surface)}
+.tile{width:40px;height:40px;border-radius:var(--r-sm);background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-family:var(--font-mono);font-weight:500}
+.ename{font-weight:600;overflow-wrap:anywhere;display:block}
+.emeta{display:flex;gap:6px 10px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--muted)}
+.pill{font-size:11.5px;font-weight:600;padding:1px 8px;border-radius:999px;background:var(--warn-soft);color:var(--warn)}
+.caret{width:10px;height:10px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .15s;margin-right:4px}
+.entry-head[aria-expanded="true"] .caret{transform:rotate(-135deg)}
+.entry-body{padding:4px 16px 16px 70px}
+.ledger{margin:0;display:flex;flex-direction:column}
+.lrow{display:grid;grid-template-columns:minmax(100px,170px) minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:9px 0;border-bottom:1px dashed var(--line)}
+.lrow dt{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.lrow dd{margin:0;font-family:var(--font-mono);font-size:14px;overflow-wrap:anywhere;min-width:0}
+.lrow .acts{display:flex;gap:4px}
+.dots{letter-spacing:.12em;color:var(--muted)}
+.eactions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-top:14px}
+.eactions .stamp{margin-right:auto;font-size:12.5px;color:var(--muted)}
+.confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:var(--bad);font-size:13.5px;font-weight:500}
+.empty{padding:28px 20px;display:flex;flex-direction:column;gap:18px;align-items:flex-start}
+.ghost{width:100%;max-width:520px;border:1px dashed var(--muted);border-radius:var(--r-sm);padding:6px 14px 10px;background:var(--surface)}
+.ghost .gh{display:flex;justify-content:space-between;padding:8px 0;font-weight:600;font-size:14px}
+.ghost .gh span{font-weight:400;font-size:12px;color:var(--muted)}
+.ghost .lrow{padding:6px 0}.ghost .lrow:last-child{border-bottom:0}
+.foot{padding-top:18px;font-size:12.5px;color:var(--muted);display:flex;gap:6px 18px;flex-wrap:wrap}
+.banner{margin-top:14px}
+
+.overlay{position:fixed;inset:0;background:rgba(5,12,18,.62);z-index:50;overflow:auto;display:flex;align-items:flex-start;justify-content:center;
+  padding-block:max(20px,env(safe-area-inset-top,0px)) max(20px,env(safe-area-inset-bottom,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.modal{width:min(600px,100%);background:var(--raised);border:1px solid var(--line);border-radius:var(--r-md);padding:24px;margin:auto;display:flex;flex-direction:column;gap:18px}
+.modal h2{font-size:22px}
+.modal .mhead{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.steps{font-family:var(--font-mono);font-size:12px;color:var(--muted)}
+.mfoot{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+.xrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) auto auto;gap:8px;align-items:center}
+.xrow .hide{display:flex;align-items:center;gap:5px;font-size:12.5px;color:var(--muted);white-space:nowrap}
+.gcard{border:1px solid var(--line);border-radius:var(--r-sm);padding:12px;display:flex;flex-direction:column;gap:10px;background:var(--surface)}
+.gcard .ghead{display:flex;gap:8px;align-items:flex-end}
+.gcard .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.quick{display:flex;gap:6px;flex-wrap:wrap}
+.choice{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.choice .btn{min-height:54px;flex-direction:column;gap:0}
+.choice small{font-weight:400;color:inherit;opacity:.8}
+.sect{border-top:1px solid var(--line);padding-top:18px;display:flex;flex-direction:column;gap:12px}
+.menu{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden}
+.menu button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:12px 14px;background:var(--raised);border:0;border-top:1px solid var(--line);cursor:pointer}
+.menu button:first-child{border-top:0}
+.menu button:hover{background:var(--surface)}
+.menu b{font-weight:600}.menu span{font-size:13px;color:var(--muted)}
+.menu .dangerous b{color:var(--bad)}
+textarea.input{font-family:var(--font-mono);font-size:12px;min-height:110px;resize:vertical;word-break:break-all}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:max(20px,env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:var(--r-sm);font-size:14px;z-index:80;max-width:calc(100% - 32px);box-shadow:0 8px 24px rgba(0,0,0,.3)}
+
+@media (max-width:820px){
+  .auth{grid-template-columns:minmax(0,1fr)}
+  .brand-panel{padding:28px 22px}.brand-panel h1{font-size:25px}
+  .form-panel{padding:24px 20px 28px}
+}
+@media (max-width:600px){
+  .entry-body{padding-left:16px}
+  .lrow{grid-template-columns:minmax(0,1fr) auto}.lrow dt{grid-column:1/-1}
+  .xrow{grid-template-columns:minmax(0,1fr) auto}.xrow .x-label,.xrow .x-value{grid-column:1/-1}
+  .gcard .two{grid-template-columns:minmax(0,1fr)}
+  .gcard .ghead{flex-wrap:wrap}
+  .choice{grid-template-columns:1fr}
+  .modal{padding:20px 16px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap" id="app"></div>
+<div id="overlay"></div>
+<div id="toast-root" role="status" aria-live="polite"></div>
+
+<script>
+(()=>{'use strict';
+/* ---------- helpers ---------- */
+const enc=new TextEncoder(),dec=new TextDecoder();
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const val=id=>{const e=document.getElementById(id);return e?e.value:''};
+const rand=n=>crypto.getRandomValues(new Uint8Array(n));
+const rint=n=>{const a=new Uint32Array(1),lim=Math.floor(4294967296/n)*n;do{crypto.getRandomValues(a)}while(a[0]>=lim);return a[0]%n};
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=rint(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
+const toB64=u=>{let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)};
+const fromB64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const uid=()=>toB64(rand(9)).replace(/[+/=]/g,'x');
+const norm=s=>String(s).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu,'').replace(/\s+/g,' ').trim();
+const fmtDate=iso=>{try{return new Date(iso).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}catch{return ''}};
+const eq=(a,b)=>a&&b&&a.length===b.length&&a.every((v,i)=>v===b[i]);
+const mask=u=>u.length<=2?u[0]+'•':u[0]+'•'.repeat(Math.min(6,u.length-2))+u.slice(-1);
+
+/* ---------- question bank ---------- */
+const BANK=[
+ ['school-last','Which school did you attend for your last year of schooling?'],
+ ['school-first','What was the name of the first school you ever attended?'],
+ ['mother-town','In which town or village was your mother born?'],
+ ['friend','What was the first name of your closest friend in primary school?'],
+ ['first-phone','What was the brand and model of your first mobile phone?'],
+ ['pet','What was the name of your first pet, or the pet you loved most as a child?'],
+ ['street','What was the name of the street or lane where you grew up?'],
+ ['film','What was the first film you watched in a cinema hall?'],
+ ['teacher','What was the surname of your favourite teacher?'],
+ ['nick','What was your nickname as a child?'],
+ ['hospital','In which hospital or town were you born?'],
+ ['first-ride','What was the make and model of your first bike or car?'],
+ ['college','Which college or institute did you join first after school?'],
+ ['first-job','What was the name of your first employer or first internship?'],
+ ['grandfather',"What is your maternal grandfather's first name?"],
+ ['trip','Where did you go on your first long trip away from home?']
+];
+const QMAP=Object.fromEntries(BANK);
+const pick3=()=>shuffle(BANK.map(b=>b[0])).slice(0,3);
+const hashStr=s=>{let h=2166136261;for(const c of s){h^=c.codePointAt(0);h=Math.imul(h,16777619)}return h>>>0};
+const decoyQ=u=>{let h=hashStr(u.toLowerCase()),ids=BANK.map(b=>b[0]),out=[];while(out.length<3){h=Math.imul(h,1103515245)+12345>>>0;out.push(ids.splice(h%ids.length,1)[0])}return out};
+
+/* ---------- crypto ---------- */
+const ITER=300000,RECITER=600000,PAIRS=[[0,1],[0,2],[1,2]];
+const aad=acc=>enc.encode('lockbook|'+(acc.id||acc.username.toLowerCase()));
+async function derive(pw,a,b,salt,iter){
+  const base=await crypto.subtle.importKey('raw',enc.encode(pw.normalize('NFKC')+'\u0001'+a+'\u0001'+b),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function makeWraps(acc,pw,ans,dek){
+  const out={};
+  for(const [i,j] of PAIRS){
+    const salt=rand(16),iv=rand(12),key=await derive(pw,ans[i],ans[j],salt,acc.iter);
+    const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad(acc)},key,dek);
+    out[''+i+j]={s:toB64(salt),iv:toB64(iv),ct:toB64(new Uint8Array(ct))};
+  }
+  return out;
+}
+async function unwrap(acc,pw,i,j,ai,aj){
+  const w=acc.wraps[''+i+j];
+  try{
+    const key=await derive(pw,ai,aj,fromB64(w.s),acc.iter);
+    return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:fromB64(w.iv),additionalData:aad(acc)},key,fromB64(w.ct)));
+  }catch{return null}
+}
+async function makeRec(acc,qs,ans,dek){
+  const salt=rand(16),iv=rand(12),key=await derive('recovery',ans[0],ans[1],salt,RECITER);
+  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad(acc)},key,dek);
+  return {q:qs,s:toB64(salt),iv:toB64(iv),ct:toB64(new Uint8Array(ct)),iter:RECITER,tries:[]};
+}
+async function pvBits(pw,salt,iter){
+  const base=await crypto.subtle.importKey('raw',enc.encode('pv\u0002'+pw.normalize('NFKC')),'PBKDF2',false,['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:iter,hash:'SHA-256'},base,256));
+}
+async function pvMake(pw,iter){const s=rand(16);return {s:toB64(s),h:toB64(await pvBits(pw,s,iter))}}
+async function openRec(acc,ans){
+  try{
+    const key=await derive('recovery',ans[0],ans[1],fromB64(acc.rec.s),acc.rec.iter);
+    return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:fromB64(acc.rec.iv),additionalData:aad(acc)},key,fromB64(acc.rec.ct)));
+  }catch{return null}
+}
+async function openVault(acc,dek){
+  const k=await crypto.subtle.importKey('raw',dek,'AES-GCM',false,['decrypt']);
+  const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:fromB64(acc.vault.iv),additionalData:aad(acc)},k,fromB64(acc.vault.ct));
+  const d=JSON.parse(dec.decode(pt));if(!Array.isArray(d.categories))d.categories=[];return d;
+}
+async function sealVault(acc,dek,data){
+  const k=await crypto.subtle.importKey('raw',dek,'AES-GCM',false,['encrypt']),iv=rand(12);
+  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad(acc)},k,enc.encode(JSON.stringify(data)));
+  acc.vault={iv:toB64(iv),ct:toB64(new Uint8Array(ct))};
+}
+function entropy(pw){
+  let pool=0;if(/[a-z]/.test(pw))pool+=26;if(/[A-Z]/.test(pw))pool+=26;if(/\d/.test(pw))pool+=10;if(/[^A-Za-z0-9]/.test(pw))pool+=32;
+  if(!pool)return 0;let e=pw.length*Math.log2(pool);
+  if(/(.)\1{2,}/.test(pw))e-=8;if(/(0123|1234|2345|abcd|qwer|pass|word|admin|1111|0000)/i.test(pw))e-=15;
+  return Math.max(0,e);
+}
+const level=e=>e<40?['Weak',.25,'var(--bad)']:e<55?['Fair',.5,'var(--warn)']:e<75?['Good',.78,'var(--ok)']:['Strong',1,'var(--ok)'];
+function genPassword(){
+  const sets=['abcdefghijkmnopqrstuvwxyz','ABCDEFGHJKLMNPQRSTUVWXYZ','23456789','!@#$%^&*-_=+?'],all=sets.join('');
+  const out=sets.map(s=>s[rint(s.length)]);while(out.length<18)out.push(all[rint(all.length)]);
+  return shuffle(out).join('');
+}
+
+/* ---------- storage ---------- */
+const KEY='lockbook.accounts.v1';let persistent=true,memStore='{}';
+try{localStorage.setItem('lockbook.t','1');localStorage.removeItem('lockbook.t')}catch{persistent=false}
+function readStore(){try{if(persistent){const s=localStorage.getItem(KEY);return s?JSON.parse(s):{}}}catch{persistent=false}try{return JSON.parse(memStore)}catch{return {}}}
+let ACCS=readStore();
+function writeStore(){const s=JSON.stringify(ACCS);memStore=s;if(persistent){try{localStorage.setItem(KEY,s)}catch{persistent=false}}}
+
+/* ---------- state ---------- */
+const BUILTIN=['Banking','Email','Social','Shopping','Work','Other'];
+const S={view:'auth',tab:Object.keys(ACCS).length?'in':'up',step:'creds',pending:null,notice:'',prefill:'',suQ:pick3(),restore:false,rec:null,
+  session:null,ui:{open:new Set(),revealed:new Set(),confirmDel:null,cat:'All',q:''},modal:null};
+const root=$('#app'),ovl=$('#overlay');
+const catsOf=()=>[...BUILTIN,...((S.session&&S.session.data.categories)||[])];
+const QUICK=[
+  {label:'Transaction PIN',secret:true},{label:'UPI PIN',secret:true},{label:'ATM PIN',secret:true},{label:'Net banking PIN',secret:true},
+  {label:'Something else',secret:true,blank:true},
+  {label:'Net banking login',group:true,gname:'Net banking'},{label:'Another username and password',group:true,gname:''}
+];
+
+let toastT;
+function toast(msg){const r=$('#toast-root');r.innerHTML=`<div class="toast">${esc(msg)}</div>`;clearTimeout(toastT);toastT=setTimeout(()=>r.innerHTML='',3600)}
+const LOGO=`<svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="2" width="28" height="28" rx="6" fill="#0B6B5B"/><rect x="9" y="14" width="14" height="10" rx="2" fill="#E3ECF2"/><path d="M12 14v-3a4 4 0 0 1 8 0v3" fill="none" stroke="#E3ECF2" stroke-width="2.2" stroke-linecap="round"/><circle cx="16" cy="19" r="1.7" fill="#0B6B5B"/></svg>`;
+const errBox=l=>l&&l.length?`<div class="err" role="alert"><ul>${l.map(e=>`<li>${esc(e)}</li>`).join('')}</ul></div>`:'';
+function showErr(id,errs){const t=document.getElementById(id);if(t)t.innerHTML=errBox(errs)}
+function busy(btn,on,label){if(!btn)return;btn.disabled=on;if(on){btn._t=btn.textContent;btn.textContent=label||'Working…'}else if(btn._t)btn.textContent=btn._t}
+const tick=()=>new Promise(r=>setTimeout(r,30));
+const lockMsg=ms=>{const s=Math.ceil(ms/1000);return s>90?`${Math.ceil(s/60)} minutes`:`${s} seconds`};
+const REC_MAX=3,REC_WIN=8*3600*1000;
+function recState(acc){const now=Date.now();acc.rec.tries=(acc.rec.tries||[]).filter(t=>now-t<REC_WIN);const left=Math.max(0,REC_MAX-acc.rec.tries.length);
+  const m=Math.ceil((left?0:acc.rec.tries[0]+REC_WIN-now)/60000);return {left,wait:left?'':(m>=90?`${Math.ceil(m/60)} hours`:`${m} minutes`)}}
+
+/* ---------- auth views ---------- */
+function brandPanel(){return `<aside class="brand-panel">
+  <div class="mark">${LOGO}Lockbook</div>
+  <div class="stack" style="gap:10px"><h1>Every login, PIN and password for one app, kept together.</h1>
+  <p class="lead">Remember one master password. Lockbook keeps the rest, grouped by bank, app or website.</p></div>
+  <ol class="layers" aria-label="How your vault is protected">
+    <li><span class="n">01</span><div><b>One master password</b><span>Never stored. It is mixed into the key that locks your vault.</span></div></li>
+    <li><span class="n">02</span><div><b>Three questions only you can answer</b><span>You choose the answers when you create the account.</span></div></li>
+    <li><span class="n">03</span><div><b>Two of the three, reshuffled every time</b><span>A new pair on each sign-in, so watching one sign-in is not enough.</span></div></li>
+    <li><span class="n">04</span><div><b>Your own two recovery questions</b><span>For a forgotten username or password. Only 3 tries every 8 hours.</span></div></li>
+  </ol>
+  <p class="fine">Encrypted with AES-256-GCM in this browser. Nothing is sent to a server. If you lose the password, the answers and the recovery answers, nobody can recover the vault.</p>
+</aside>`}
+function tabs(){return `<div class="tabs" role="tablist"><button class="tab" role="tab" aria-selected="${S.tab==='in'}" data-act="tab" data-arg="in">Sign in</button><button class="tab" role="tab" aria-selected="${S.tab==='up'}" data-act="tab" data-arg="up">Create account</button></div>`}
+function signinHTML(){
+  const bad=S.notice.startsWith('!'),notice=S.notice?`<div class="${bad?'err':'note'}" role="${bad?'alert':'status'}">${esc(bad?S.notice.slice(1):S.notice)}</div>`:'';
+  if(S.step==='qs'&&S.pending){
+    const P=S.pending;
+    return `${tabs()}<form id="f-qs" class="stack" autocomplete="off" novalidate>${notice}
+      <p>Answer these two questions. You get a different pair every time you sign in.</p>
+      ${P.pair.map((qi,k)=>`<div class="field"><label for="qa${k}">${esc(QMAP[P.qids[qi]])}</label><input class="input" id="qa${k}" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"></div>`).join('')}
+      <div id="in-err"></div>
+      <div class="row-input"><button type="button" class="btn" data-act="back-creds">Back</button><button class="btn primary" id="qs-go" style="flex:1">Unlock vault</button></div></form>
+      <p class="hint" style="margin-top:14px">Capital letters and punctuation don't matter. The words do.</p>`;
+  }
+  return `${tabs()}<form id="f-creds" class="stack" novalidate>${notice}
+    <div class="field"><label for="in-user">Username</label><input class="input" id="in-user" autocomplete="username" autocapitalize="off" spellcheck="false" value="${esc(S.prefill)}"><span class="ferr" id="in-user-err" role="alert"></span></div>
+    <div class="field"><label for="in-pass">Master password</label><input class="input" id="in-pass" type="password" autocomplete="current-password"><span class="ferr" id="in-pass-err" role="alert"></span></div>
+    <div id="in-err"></div>
+    <button class="btn primary" id="cr-go">Continue</button></form>
+    <p class="hint" style="margin-top:16px"><button class="link" data-act="rec-open">Forgot your username or password?</button></p>
+    <p class="hint" style="margin-top:6px">Have a backup from another device? <button class="link" data-act="restore-open">Restore it here</button>.</p>`;
+}
+function recFields(p){return `<div class="qbox"><div><span class="lbl">Your two recovery questions</span><p class="hint" style="margin-top:4px">Used only if you forget your username or password. Write questions that only you can answer, and answers nobody could guess, not even family or close friends. Do not put the answer inside the question.</p></div>
+  ${[0,1].map(i=>`<div class="qitem"><label for="${p}-rq${i}"><span class="qn">R${i+1}</span>Your question</label><input class="input" id="${p}-rq${i}" autocomplete="off" maxlength="120" placeholder="${i?'For example: What did I name my first online account?':'For example: What was written on the note I kept in my wallet?'}"><label for="${p}-ra${i}" class="hint">Answer</label><input class="input" id="${p}-ra${i}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>`).join('')}</div>`}
+function signupHTML(){
+  return `${tabs()}<form id="f-signup" class="stack" novalidate autocomplete="off">
+    <div class="field"><label for="su-user">Choose a username</label><input class="input" id="su-user" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="24"><span class="hint">3 to 24 letters, numbers, dots, dashes or underscores. Each username is unique on this device.</span></div>
+    <div class="field"><label for="su-pass">Master password</label><div class="row-input"><input class="input" id="su-pass" data-meter="su" type="password" autocomplete="new-password"><button type="button" class="btn" data-act="toggle-pw" data-arg="su-pass,su-pass2">Show</button></div>
+      <div class="meter-row"><div class="meter"><span id="su-bar"></span></div><small id="su-lbl"></small></div><span class="hint">At least 10 characters. A few random words or a long mix of characters works well.</span></div>
+    <div class="field"><label for="su-pass2">Repeat master password</label><input class="input" id="su-pass2" type="password" autocomplete="new-password"></div>
+    <div class="qbox"><div class="qhead"><span class="lbl">Your three security questions</span><button type="button" class="btn sm" data-act="reroll">Show different questions</button></div>
+      <p class="hint">Asked at every sign-in, two at a time. Pick answers that only you know and that stay the same over the years. Use a different answer for each.</p>
+      ${S.suQ.map((id,i)=>`<div class="qitem"><label for="su-a${i}"><span class="qn">Q${i+1}</span>${esc(QMAP[id])}</label><input class="input" id="su-a${i}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>`).join('')}</div>
+    ${recFields('su')}
+    <div id="su-err"></div>
+    <button class="btn primary" id="su-go">Create my vault</button></form>`;
+}
+function restoreHTML(){
+  return `<h2 style="margin-bottom:14px">Restore from backup</h2><form id="f-restore" class="stack" novalidate>
+    <p class="hint">Paste the backup text you copied from Security, Backup. It is already encrypted. You still need your password and answers to open it.</p>
+    <div class="field"><label for="rs-text">Backup text</label><textarea class="input" id="rs-text" spellcheck="false"></textarea></div>
+    <div id="rs-err"></div>
+    <div class="row-input"><button type="button" class="btn" data-act="restore-close">Cancel</button><button class="btn primary" style="flex:1">Restore</button></div></form>`;
+}
+function recoverHTML(){
+  const R=S.rec,names=Object.values(ACCS).map(a=>a.username).sort();
+  if(R.step==='who')return `<h2 style="margin-bottom:14px">Recover your vault</h2><form id="f-rec-who" class="stack" novalidate>
+    <p class="hint">You will answer the two recovery questions you wrote when you created the account. You get 3 attempts every 8 hours.</p>
+    <div class="field"><label for="rc-user">Username</label><input class="input" id="rc-user" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Leave empty if you forgot it"></div>
+    ${names.length?`<div class="field"><label for="rc-pick">Forgot it? Pick your account</label><select class="input" id="rc-pick"><option value="">Choose an account</option>${names.map(n=>`<option value="${esc(n)}">${esc(mask(n))}</option>`).join('')}</select></div>`:''}
+    <div id="rc-err"></div>
+    <div class="row-input"><button type="button" class="btn" data-act="rec-close">Cancel</button><button class="btn primary" style="flex:1">Continue</button></div></form>`;
+  if(R.step==='qs'){const st=recState(R.acc);return `<h2 style="margin-bottom:14px">Answer your recovery questions</h2><form id="f-rec-qs" class="stack" novalidate autocomplete="off">
+    <p class="hint">${st.left} of ${REC_MAX} attempts left in this 8 hour window. Capital letters and punctuation don't matter.</p>
+    ${R.acc.rec.q.map((q,i)=>`<div class="field"><label for="rc-a${i}">${esc(q)}</label><input class="input" id="rc-a${i}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>`).join('')}
+    <div id="rc-err"></div>
+    <div class="row-input"><button type="button" class="btn" data-act="rec-back">Back</button><button class="btn primary" id="rc-go" style="flex:1">Verify</button></div></form>`}
+  return `<h2 style="margin-bottom:14px">Set new sign-in details</h2><form id="f-rec-reset" class="stack" novalidate autocomplete="off">
+    <div class="note">Recovered. Your username is <b class="mono">${esc(R.acc.username)}</b>. Choose a new master password and new security answers.</div>
+    <div class="field"><label for="rc-pass">New master password</label><div class="row-input"><input class="input" id="rc-pass" data-meter="rc" type="password" autocomplete="new-password"><button type="button" class="btn" data-act="toggle-pw" data-arg="rc-pass,rc-pass2">Show</button></div><div class="meter-row"><div class="meter"><span id="rc-bar"></span></div><small id="rc-lbl"></small></div></div>
+    <div class="field"><label for="rc-pass2">Repeat new password</label><input class="input" id="rc-pass2" type="password" autocomplete="new-password"></div>
+    <div class="qbox"><div class="qhead"><span class="lbl">New security questions</span><button type="button" class="btn sm" data-act="rec-reroll">Show different questions</button></div>
+      ${R.newQ.map((id,i)=>`<div class="qitem"><label for="rc-s${i}"><span class="qn">Q${i+1}</span>${esc(QMAP[id])}</label><input class="input" id="rc-s${i}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>`).join('')}</div>
+    <div id="rc-err"></div>
+    <button class="btn primary" id="rc-go">Save and return to sign in</button></form>`;
+}
+function authHTML(){return `<div class="auth">${brandPanel()}<div class="form-panel">${S.rec?recoverHTML():S.restore?restoreHTML():S.tab==='in'?signinHTML():signupHTML()}</div></div>`}
+
+/* ---------- vault views ---------- */
+function initials(n){const w=n.trim().split(/\s+/).filter(Boolean);return ((w[0]||'?')[0]+(w[1]?w[1][0]:(w[0]||'')[1]||'')).toUpperCase()}
+const catLabel=e=>e.category==='Other'&&e.purpose?`Other: ${e.purpose}`:e.category;
+function analyze(entries){
+  const counts=new Map(),res={};
+  entries.forEach(e=>{const p=e.fields.find(f=>f.kind==='password');if(p&&p.value)counts.set(p.value,(counts.get(p.value)||0)+1)});
+  entries.forEach(e=>{const p=e.fields.find(f=>f.kind==='password'),fl=[];
+    if(p&&p.value){if(counts.get(p.value)>1)fl.push('Reused');if(entropy(p.value)<40)fl.push('Weak')}
+    if(Date.now()-new Date(e.updatedAt).getTime()>180*864e5)fl.push('Old');res[e.id]=fl});
+  return res;
+}
+function entryHTML(e,flags){
+  const open=S.ui.open.has(e.id),extras=e.fields.filter(f=>f.kind==='extra').length;
+  const head=`<button class="entry-head" data-act="toggle" data-arg="${e.id}" aria-expanded="${open}" aria-controls="b-${e.id}">
+    <span class="tile" aria-hidden="true">${esc(initials(e.name))}</span>
+    <span><span class="ename">${esc(e.name)}</span><span class="emeta"><span>${esc(catLabel(e))}</span><span>${e.fields.length} saved item${e.fields.length===1?'':'s'}${extras?` (${extras} extra)`:''}</span>${flags.map(f=>`<span class="pill">${f==='Old'?'Not changed in 6 months':f}</span>`).join('')}</span></span>
+    <span class="caret" aria-hidden="true"></span></button>`;
+  if(!open)return `<article class="entry">${head}</article>`;
+  const rows=e.fields.map(f=>{const shown=!f.secret||S.ui.revealed.has(f.id);
+    return `<div class="lrow"><dt>${esc(f.label)}</dt><dd>${shown?esc(f.value):'<span class="dots">••••••••</span>'}</dd>
+    <div class="acts">${f.secret?`<button class="btn sm quiet" data-act="reveal" data-arg="${e.id}|${f.id}" aria-label="${shown?'Hide':'Show'} ${esc(f.label)}">${shown?'Hide':'Show'}</button>`:''}<button class="btn sm quiet" data-act="copy" data-arg="${e.id}|${f.id}" aria-label="Copy ${esc(f.label)}">Copy</button></div></div>`}).join('');
+  const del=S.ui.confirmDel===e.id?`<span class="confirm">Delete ${esc(e.name)} and everything saved in it?<button class="btn sm danger" data-act="del-yes" data-arg="${e.id}">Yes, delete</button><button class="btn sm" data-act="del-no">Keep it</button></span>`
+    :`<button class="btn sm" data-act="edit" data-arg="${e.id}">Edit</button><button class="btn sm quiet" data-act="del-ask" data-arg="${e.id}">Delete</button>`;
+  return `<article class="entry">${head}<div class="entry-body" id="b-${e.id}"><dl class="ledger">${rows}</dl><div class="eactions"><span class="stamp">Updated ${esc(fmtDate(e.updatedAt))}</span>${del}</div></div></article>`;
+}
+function ghostHTML(){
+  const L=['Username','Password','Transaction PIN','UPI PIN','ATM PIN','Net banking PIN'];
+  return `<div class="ghost" aria-hidden="true"><div class="gh">Example Bank<span>Example only, not saved</span></div>${L.map(l=>`<div class="lrow"><dt>${l}</dt><dd><span class="dots">••••••••</span></dd><span></span></div>`).join('')}</div>`;
+}
+function listHTML(){
+  const all=S.session.data.entries,fl=analyze(all),q=S.ui.q.trim().toLowerCase();
+  let items=all.filter(e=>(S.ui.cat==='All'||e.category===S.ui.cat)&&(!q||(e.name+' '+catLabel(e)+' '+e.fields.map(f=>f.label+(f.secret?'':' '+f.value)).join(' ')).toLowerCase().includes(q)));
+  items=items.sort((a,b)=>a.name.localeCompare(b.name));
+  if(!all.length)return `<div class="list"><div class="empty"><div><h3 style="font-size:18px">Nothing saved yet</h3><p class="hint" style="margin-top:4px">Add a bank, app or website. Each one holds a username and password, plus as many extra PINs or logins as it needs.</p></div>${ghostHTML()}<button class="btn primary" data-act="add">Add your first entry</button></div></div>`;
+  if(!items.length)return `<div class="list"><div class="empty"><p>Nothing matches that search.</p></div></div>`;
+  return `<div class="list">${items.map(e=>entryHTML(e,fl[e.id])).join('')}</div>`;
+}
+function vaultHTML(){
+  const all=S.session.data.entries,fl=analyze(all),acc=S.session.acc;
+  const reused=all.filter(e=>fl[e.id].includes('Reused')).length,weak=all.filter(e=>fl[e.id].includes('Weak')).length,old=all.filter(e=>fl[e.id].includes('Old')).length;
+  const stats=[reused&&`${reused} reused password${reused>1?'s':''}`,weak&&`${weak} weak`,old&&`${old} not changed in 6 months`].filter(Boolean);
+  const count=c=>all.filter(e=>e.category===c).length;
+  return `<header class="top"><div class="mark">${LOGO}Lockbook</div><span class="who">${esc(acc.username)}</span>
+    <button class="btn sm" data-act="settings">Security</button><button class="btn sm" data-act="lock">Lock now</button></header>
+    ${acc.rec?'':`<div class="note warn banner" role="status">No recovery questions are set up. If you forget your password you could lose this vault. <button class="link" data-act="settings-rec">Set them up now</button>.</div>`}
+    <section class="summary"><h2>${all.length} ${all.length===1?'entry':'entries'}</h2><div class="stats">${stats.length?stats.map(s=>`<span class="pill">${esc(s)}</span>`).join(''):(all.length?'<span>No reused or weak passwords found.</span>':'')}</div></section>
+    <div class="toolbar"><label class="sr" for="search">Search entries</label><input class="input" id="search" type="search" placeholder="Search by name, category or field" value="${esc(S.ui.q)}" autocomplete="off"><button class="btn primary" data-act="add">Add entry</button></div>
+    <div class="chips" role="group" aria-label="Filter by category"><button class="chip" aria-pressed="${S.ui.cat==='All'}" data-act="cat" data-arg="All">All<small>${all.length}</small></button>${catsOf().map(c=>`<button class="chip" aria-pressed="${S.ui.cat===c}" data-act="cat" data-arg="${esc(c)}">${esc(c)}<small>${count(c)}</small></button>`).join('')}</div>
+    <div id="list">${listHTML()}</div>
+    <div class="foot"><span>Locks itself after 3 minutes without activity.</span><span>Copied values are cleared from the clipboard after 25 seconds.</span>${persistent?'':'<span style="color:var(--bad)">Browser storage is unavailable, so this vault disappears when you close the page.</span>'}</div>`;
+}
+
+/* ---------- modal: entry ---------- */
+const gl=g=>(g||'').trim()||'Extra login';
+function newDraft(){return {id:uid(),name:'',category:'Banking',purpose:'',newCat:'',fields:[{id:uid(),label:'Username',value:'',secret:false,kind:'username'},{id:uid(),label:'Password',value:'',secret:true,kind:'password'}]}}
+function basicsHTML(d){
+  return `<div class="field"><label for="e-name">Application or website name</label><input class="input" id="e-name" value="${esc(d.name)}" maxlength="80" autocomplete="off" placeholder="For example: Your bank, Gmail, Amazon"></div>
+  <div class="field"><label for="e-cat">Category</label><select class="input" id="e-cat">${catsOf().map(c=>`<option value="${esc(c)}"${c===d.category?' selected':''}>${esc(c)}</option>`).join('')}<option value="__new"${d.category==='__new'?' selected':''}>+ Add a new category…</option></select></div>
+  ${d.category==='Other'?`<div class="field"><label for="e-purpose">What is this for?</label><input class="input" id="e-purpose" value="${esc(d.purpose)}" maxlength="60" autocomplete="off" placeholder="For example: Gym membership, Home Wi-Fi, Tax portal"><span class="hint">Shown next to the entry so you can find it later.</span></div>`:''}
+  ${d.category==='__new'?`<div class="field"><label for="e-newcat">Name of the new category</label><input class="input" id="e-newcat" value="${esc(d.newCat)}" maxlength="30" autocomplete="off" placeholder="For example: Travel, Insurance, Education"><span class="hint">It is saved in your vault and appears in the category list from now on.</span></div>`:''}
+  <div class="field"><label for="e-user">Username</label><input class="input" id="e-user" value="${esc(d.fields[0].value)}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+  <div class="field"><label for="e-pass">Password</label><div class="row-input"><input class="input mono" id="e-pass" type="password" value="${esc(d.fields[1].value)}" autocomplete="new-password"><button type="button" class="btn" data-act="toggle-pw" data-arg="e-pass">Show</button><button type="button" class="btn" data-act="gen">Generate</button></div></div>`;
+}
+function extrasHTML(d){
+  const ex=d.fields.filter(f=>f.kind==='extra'),singles=ex.filter(f=>!f.group),gids=[...new Set(ex.filter(f=>f.group).map(f=>f.group))];
+  const groups=gids.map(g=>{const u=ex.find(f=>f.group===g&&f.part==='u'),p=ex.find(f=>f.group===g&&f.part==='p');
+    return `<div class="gcard" data-gid="${g}"><div class="ghead"><div class="field" style="flex:1;min-width:180px"><label for="g-n-${g}">What is this login for?</label><input class="input g-name" id="g-n-${g}" value="${esc(u.gname)}" maxlength="60" placeholder="For example: Net banking, Corporate account"></div><button type="button" class="btn sm quiet" data-act="grm" data-arg="${g}">Remove</button></div>
+    <div class="two"><div class="field"><label for="g-u-${g}">Username</label><input class="input mono g-user" id="g-u-${g}" value="${esc(u.value)}" autocomplete="off" autocapitalize="off" spellcheck="false"></div><div class="field"><label for="g-p-${g}">Password</label><input class="input mono g-pass" id="g-p-${g}" type="password" value="${esc(p.value)}" autocomplete="new-password"></div></div></div>`}).join('');
+  const rows=singles.map(f=>`<div class="xrow" data-fid="${f.id}"><input class="input x-label" aria-label="Label" value="${esc(f.label)}" placeholder="Label" maxlength="60"><input class="input mono x-value" aria-label="Value for ${esc(f.label)}" type="${f.secret?'password':'text'}" value="${esc(f.value)}" placeholder="Value" autocomplete="off"><label class="hide"><input type="checkbox" class="x-secret"${f.secret?' checked':''}>Hide</label><button type="button" class="btn sm quiet" data-act="xrm" data-arg="${f.id}" aria-label="Remove ${esc(f.label)}">Remove</button></div>`).join('');
+  return `<div class="stack" style="gap:12px"><div><span class="lbl">More PINs and logins for ${d.name?esc(d.name):'this entry'}</span><p class="hint">PINs are saved on their own. An extra login always has a username and a password together.</p></div>
+    <div class="quick">${QUICK.map((q,i)=>`<button type="button" class="chip" data-act="quick" data-arg="${i}">+ ${esc(q.label)}</button>`).join('')}</div>
+    <div class="stack" style="gap:10px">${ex.length?'':'<p class="hint">Nothing added yet. Tap a suggestion above.</p>'}${groups}${rows}</div></div>`;
+}
+function entryModalHTML(){
+  const m=S.modal,d=m.draft,editing=m.mode==='edit';let title,body,foot,step='';
+  if(editing){title=`Edit ${esc(d.name||'entry')}`;body=basicsHTML(d)+'<div class="sect">'+extrasHTML(d)+'</div>';foot=`<button type="button" class="btn" data-act="close">Cancel</button><button class="btn primary" id="e-save">Save changes</button>`}
+  else if(m.stage==='basics'){step='Step 1 of 3';title='Add an application or website';body=basicsHTML(d);foot=`<button type="button" class="btn" data-act="close">Cancel</button><button class="btn primary">Next</button>`}
+  else if(m.stage==='ask'){step='Step 2 of 3';title=`More to save for ${esc(d.name)}?`;body=`<p>Do you have any further PINs or logins for ${esc(d.name)}? Banks usually have a few, such as a transaction PIN, UPI PIN, ATM PIN, or a separate net banking username and password.</p>
+    <div class="choice"><button type="button" class="btn" data-act="ask-yes">Yes, add more<small>Open the extras list</small></button><button type="button" class="btn primary" data-act="ask-no" id="e-nosave">No, save it<small>Just username and password</small></button></div>`;foot=`<button type="button" class="btn" data-act="back-basics">Back</button>`}
+  else{step='Step 3 of 3';title=`Extras for ${esc(d.name)}`;body=extrasHTML(d);foot=`<button type="button" class="btn" data-act="ask-back">Back</button><button class="btn primary" id="e-save">Save entry</button>`}
+  return `<div class="overlay" data-act="scrim"><form class="modal" id="f-entry" role="dialog" aria-modal="true" aria-labelledby="m-title" novalidate>
+    <div class="mhead"><div>${step?`<div class="steps">${step}</div>`:''}<h2 id="m-title">${title}</h2></div><button type="button" class="btn sm quiet" data-act="close" aria-label="Close">Close</button></div>
+    ${body}<div id="e-err"></div><div class="mfoot">${foot}</div></form></div>`;
+}
+function syncDraft(){
+  const m=S.modal;if(!m||m.type!=='entry')return;const d=m.draft,g=id=>document.getElementById(id);
+  if(g('e-name'))d.name=g('e-name').value.trim();if(g('e-cat'))d.category=g('e-cat').value;
+  if(g('e-purpose'))d.purpose=g('e-purpose').value;if(g('e-newcat'))d.newCat=g('e-newcat').value;
+  if(g('e-user'))d.fields[0].value=g('e-user').value;if(g('e-pass'))d.fields[1].value=g('e-pass').value;
+  $$('.xrow').forEach(r=>{const f=d.fields.find(x=>x.id===r.dataset.fid);if(!f)return;f.label=$('.x-label',r).value;f.value=$('.x-value',r).value;f.secret=$('.x-secret',r).checked});
+  $$('.gcard').forEach(c=>{const gid=c.dataset.gid,name=$('.g-name',c).value,u=d.fields.find(f=>f.group===gid&&f.part==='u'),p=d.fields.find(f=>f.group===gid&&f.part==='p');
+    if(u){u.gname=p.gname=name;u.label=gl(name)+' username';p.label=gl(name)+' password';u.value=$('.g-user',c).value;p.value=$('.g-pass',c).value}});
+}
+function entryErrors(d){
+  const errs=[];if(!d.name)errs.push('Enter the application or website name.');
+  if(d.category==='Other'&&d.purpose.trim().length<2)errs.push('Say what this is for, so you can find it later.');
+  if(d.category==='__new'){const n=d.newCat.trim();
+    if(n.length<2)errs.push('Type a name for the new category.');
+    else if(catsOf().some(c=>c.toLowerCase()===n.toLowerCase()))errs.push(`A category called "${n}" already exists. Choose it from the list.`)}
+  if(!d.fields[0].value.trim())errs.push('Enter the username.');if(!d.fields[1].value)errs.push('Enter the password.');return errs;
+}
+function extraErrors(d){
+  const errs=[],ex=d.fields.filter(f=>f.kind==='extra');
+  ex.filter(f=>!f.group).forEach(f=>{if(!f.label.trim()&&!f.value)return;if(!f.label.trim())errs.push('Give every extra item a label.');else if(!f.value)errs.push(`Enter a value for "${f.label.trim()}", or remove it.`)});
+  [...new Set(ex.filter(f=>f.group).map(f=>f.group))].forEach(g=>{const u=ex.find(f=>f.group===g&&f.part==='u'),p=ex.find(f=>f.group===g&&f.part==='p');
+    if((u.value.trim()||p.value)&&!(u.value.trim()&&p.value))errs.push(`"${gl(u.gname)}" needs both a username and a password. Add the missing one, or remove it.`)});
+  return [...new Set(errs)];
+}
+
+/* ---------- modal: settings ---------- */
+const SUBS={username:'Change username',password:'Change master password',secq:'Change security questions',recq:'Recovery questions',delete:'Delete account'};
+function reauthHTML(p){
+  const acc=S.session.acc,pair=S.modal.pair;
+  return `<div class="qbox"><div><span class="lbl">First, confirm it's you</span><p class="hint" style="margin-top:4px">Enter your master password and answer these two questions. They change each time.</p></div>
+    <div class="field"><label for="${p}-pw">Current master password</label><input class="input" id="${p}-pw" type="password" autocomplete="current-password"></div>
+    ${pair.map((qi,k)=>`<div class="field"><label for="${p}-a${k}">${esc(QMAP[acc.q[qi]])}</label><input class="input" id="${p}-a${k}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>`).join('')}</div>`;
+}
+function subHTML(){
+  const m=S.modal,acc=S.session.acc,sub=m.sub,err=`<div id="sub-err">${errBox(m.err?[m.err]:[])}</div>`;
+  let inner='';
+  if(sub==='username')inner=`${reauthHTML('un')}<div class="field"><label for="un-new">New username</label><input class="input" id="un-new" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="24" value=""><span class="hint">Currently <b class="mono">${esc(acc.username)}</b>. Your saved entries are not affected.</span></div>${err}<button class="btn primary" id="sub-go" style="align-self:flex-start">Change username</button>`;
+  else if(sub==='password')inner=`<p class="hint">Changing the master password needs your current password and all three security answers.</p>
+    <div class="field"><label for="cp-old">Current master password</label><input class="input" id="cp-old" type="password" autocomplete="current-password"></div>
+    ${acc.q.map((id,i)=>`<div class="field"><label for="cp-a${i}">${esc(QMAP[id])}</label><input class="input" id="cp-a${i}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>`).join('')}
+    <div class="field"><label for="cp-new">New master password</label><input class="input" id="cp-new" data-meter="cp" type="password" autocomplete="new-password"><div class="meter-row"><div class="meter"><span id="cp-bar"></span></div><small id="cp-lbl"></small></div></div>
+    <div class="field"><label for="cp-new2">Repeat new password</label><input class="input" id="cp-new2" type="password" autocomplete="new-password"></div>${err}<button class="btn primary" id="sub-go" style="align-self:flex-start">Change password</button>`;
+  else if(sub==='secq')inner=`${reauthHTML('sq')}<div class="qbox"><div class="qhead"><span class="lbl">Your new security questions</span><button type="button" class="btn sm" data-act="sq-reroll">Show different questions</button></div>
+    ${m.newQ.map((id,i)=>`<div class="qitem"><label for="sq-n${i}"><span class="qn">Q${i+1}</span>${esc(QMAP[id])}</label><input class="input" id="sq-n${i}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>`).join('')}</div>${err}<button class="btn primary" id="sub-go" style="align-self:flex-start">Save new questions</button>`;
+  else if(sub==='recq')inner=`${reauthHTML('rq')}${recFields('rq')}${acc.rec?`<p class="hint">Saving replaces your current recovery questions and answers.</p>`:''}${err}<button class="btn primary" id="sub-go" style="align-self:flex-start">Save recovery questions</button>`;
+  else if(sub==='delete')inner=`<div class="note warn">This removes the vault and everything in it from this browser. It cannot be undone. Copy a backup first if you might want it back.</div>${reauthHTML('dl')}${err}<button class="btn danger" id="sub-go" style="align-self:flex-start">Delete account permanently</button>`;
+  return `<form id="f-sub" class="stack" novalidate autocomplete="off"><button type="button" class="link" data-act="sub-back" style="align-self:flex-start">Back to security</button>${inner}</form>`;
+}
+function settingsHTML(){
+  const m=S.modal,acc=S.session.acc;let body;
+  if(m.sub)body=subHTML();
+  else body=`<div class="menu">
+    <button data-act="sub" data-arg="username"><b>Change username</b><span>Currently ${esc(acc.username)}</span></button>
+    <button data-act="sub" data-arg="password"><b>Change master password</b><span>Needs your password and all three answers</span></button>
+    <button data-act="sub" data-arg="secq"><b>Change security questions and answers</b><span>The three questions asked at sign-in</span></button>
+    <button data-act="sub" data-arg="recq"><b>${acc.rec?'Change':'Set up'} recovery questions and answers</b><span>${acc.rec?'Used if you forget your username or password':'Not set up yet. Recommended.'}</span></button>
+    <button class="dangerous" data-act="sub" data-arg="delete"><b>Delete account</b><span>Needs your password and two answers</span></button></div>
+    <div class="sect"><h3 style="font-size:17px">Backup</h3><p class="hint">This text is your whole vault, still encrypted. Keep it somewhere safe. To use the vault on another device or browser, choose Restore on the sign-in screen and paste it.</p>
+     <textarea class="input" id="bk-text" readonly aria-label="Encrypted backup">${esc('LOCKBOOK1:'+btoa(JSON.stringify(acc)))}</textarea>
+     <button type="button" class="btn" data-act="copy-backup" style="align-self:flex-start">Copy backup</button></div>`;
+  return `<div class="overlay" data-act="scrim"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="m-title">
+   <div class="mhead"><h2 id="m-title">${m.sub?SUBS[m.sub]:'Security'}</h2><button type="button" class="btn sm quiet" data-act="close">Close</button></div>${body}</div></div>`;
+}
+
+/* ---------- render ---------- */
+function render(){
+  root.innerHTML=S.view==='auth'?authHTML():vaultHTML();
+  ovl.innerHTML=!S.modal?'':S.modal.type==='entry'?entryModalHTML():settingsHTML();
+  document.body.style.overflow=S.modal?'hidden':'';
+}
+function renderList(){const l=$('#list');if(l)l.innerHTML=listHTML()}
+function focusSoon(sel){requestAnimationFrame(()=>{const e=$(sel);if(e)e.focus()})}
+
+/* ---------- validation shared ---------- */
+function checkRecovery(rq,ra,secAns){
+  const errs=[];
+  if(rq.some(q=>q.length<8))errs.push('Write both recovery questions in full, at least 8 characters each.');
+  else if(norm(rq[0])===norm(rq[1]))errs.push('Write two different recovery questions.');
+  if(ra.some(a=>a.length<6))errs.push('Each recovery answer needs at least 6 letters or numbers, so it is hard to guess.');
+  else if(ra[0]===ra[1])errs.push('Use a different answer for each recovery question.');
+  if(ra.some(a=>secAns.includes(a)))errs.push('Recovery answers must be different from your security answers.');
+  if(rq.some((q,i)=>ra[i].length>=6&&norm(q).includes(ra[i])))errs.push('A recovery question should not contain its own answer.');
+  return errs;
+}
+function checkPassword(p,p2,u,label='Master password'){
+  const errs=[];
+  if(p.length<10)errs.push(`${label} needs at least 10 characters.`);else if(entropy(p)<55)errs.push(`${label} is too easy to guess. Add length, or mix capitals, numbers and symbols.`);
+  if(u&&p.toLowerCase().includes(u.toLowerCase()))errs.push(`${label} should not contain your username.`);
+  if(p!==p2)errs.push('The two passwords do not match.');return errs;
+}
+function checkSecAnswers(ans){
+  if(ans.some(a=>a.length<3))return ['Each answer needs at least 3 letters or numbers.'];
+  if(new Set(ans).size<3)return ['Use a different answer for each question.'];return [];
+}
+const validUser=u=>/^[A-Za-z0-9._-]{3,24}$/.test(u);
+
+/* ---------- auth logic ---------- */
+function failAttempt(acc){acc.fails=(acc.fails||0)+1;if(acc.fails>=5)acc.lockUntil=Date.now()+Math.min(900,30*2**(acc.fails-5))*1000;writeStore()}
+async function doSignup(){
+  const u=val('su-user').trim(),p=val('su-pass'),p2=val('su-pass2'),ans=[0,1,2].map(i=>norm(val('su-a'+i)));
+  const rq=[val('su-rq0').trim(),val('su-rq1').trim()],ra=[norm(val('su-ra0')),norm(val('su-ra1'))];let errs=[];
+  if(!validUser(u))errs.push('Username must be 3 to 24 letters, numbers, dots, dashes or underscores.');
+  else if(ACCS[u.toLowerCase()])errs.push('That username is already taken on this device. Choose another.');
+  errs=errs.concat(checkPassword(p,p2,u),checkSecAnswers(ans),checkRecovery(rq,ra,ans));
+  if(errs.length){showErr('su-err',errs);return}
+  const btn=$('#su-go');busy(btn,true,'Creating vault…');await tick();
+  try{
+    const ukey=u.toLowerCase(),dek=rand(32),acc={v:1,id:uid(),username:u,iter:ITER,q:S.suQ.slice(),created:new Date().toISOString(),fails:0,lockUntil:0};
+    acc.wraps=await makeWraps(acc,p,ans,dek);acc.rec=await makeRec(acc,rq,ra,dek);acc.pv=await pvMake(p,ITER);await sealVault(acc,dek,{entries:[],categories:[]});
+    ACCS[ukey]=acc;writeStore();
+    S.tab='in';S.step='creds';S.prefill=u;S.notice='Account created. Sign in to open your vault. You will be asked two of your three questions.';S.suQ=pick3();render();focusSoon('#in-pass');
+  }catch(e){busy(btn,false);showErr('su-err',['Something went wrong while creating the vault. Try again.'])}
+}
+function fieldErr(id,msg){const e=document.getElementById(id),f=document.getElementById(id+'-err');if(f)f.textContent=msg;if(e){if(msg){e.setAttribute('aria-invalid','true');e.focus()}else e.removeAttribute('aria-invalid')}}
+async function doCreds(){
+  const u=val('in-user').trim(),p=val('in-pass');
+  fieldErr('in-user','');fieldErr('in-pass','');showErr('in-err',[]);
+  if(!u){fieldErr('in-user','Enter your username.');return}
+  const acc=ACCS[u.toLowerCase()];
+  if(!acc){fieldErr('in-user',`No account named "${u}" was found on this device. Check the spelling, or create an account.`);return}
+  if(!p){fieldErr('in-pass','Enter your master password.');return}
+  if(acc.lockUntil>Date.now()){showErr('in-err',[`Too many wrong attempts. Try again in ${lockMsg(acc.lockUntil-Date.now())}.`]);return}
+  if(acc.pv){
+    const btn=$('#cr-go');busy(btn,true,'Checking…');await tick();
+    const good=eq(await pvBits(p,fromB64(acc.pv.s),acc.iter),fromB64(acc.pv.h));busy(btn,false);
+    if(!good){
+      failAttempt(acc);
+      if(acc.lockUntil>Date.now()){showErr('in-err',[`Too many wrong attempts. Try again in ${lockMsg(acc.lockUntil-Date.now())}.`]);return}
+      const left=Math.max(0,5-acc.fails);
+      fieldErr('in-pass',`That password is wrong for ${acc.username}. ${left} attempt${left===1?'':'s'} left before a short lock.`);return;
+    }
+  }
+  S.pending={u,pw:p,acc,qids:acc.q,pair:shuffle([0,1,2]).slice(0,2)};
+  S.step='qs';S.notice=acc.pv?'Username and password are correct. Now answer these two questions.':'';render();focusSoon('#qa0');
+}
+async function doQs(){
+  const P=S.pending,a=[norm(val('qa0')),norm(val('qa1'))];
+  if(!a[0]||!a[1]){showErr('in-err',['Answer both questions.']);return}
+  const btn=$('#qs-go');busy(btn,true,'Unlocking…');await tick();
+  let dek=null,data=null;const [i,j]=P.pair;
+  if(P.acc){
+    const lo=i<j?[i,a[0]]:[j,a[1]],hi=i<j?[j,a[1]]:[i,a[0]];
+    dek=await unwrap(P.acc,P.pw,lo[0],hi[0],lo[1],hi[1]);
+    if(dek){try{data=await openVault(P.acc,dek)}catch{dek=null}}
+  }else{await derive(P.pw,a[0],a[1],rand(16),ITER)}
+  if(!dek){
+    if(P.acc){failAttempt(P.acc);if(P.acc.lockUntil>Date.now()){S.step='creds';S.pending=null;S.notice=`!Too many wrong attempts. Try again in ${lockMsg(P.acc.lockUntil-Date.now())}.`;render();return}}
+    P.pair=shuffle([0,1,2]).slice(0,2);S.notice=P.acc&&P.acc.pv?'!Your username and password are correct, but one or both answers are wrong. Try again with this new pair.':'!Those details did not match. Check your password and answers, then try again.';render();focusSoon('#qa0');return;
+  }
+  P.acc.fails=0;P.acc.lockUntil=0;if(!P.acc.pv)P.acc.pv=await pvMake(P.pw,P.acc.iter);writeStore();
+  S.session={ukey:P.acc.username.toLowerCase(),acc:P.acc,dek,data};S.pending=null;S.view='vault';S.notice='';
+  S.ui={open:new Set(),revealed:new Set(),confirmDel:null,cat:'All',q:''};render();bump();
+}
+function lock(msg){
+  clearTimeout(idleT);S.session=null;S.modal=null;S.view='auth';S.tab=Object.keys(ACCS).length?'in':'up';S.step='creds';S.pending=null;S.rec=null;S.prefill='';S.notice=msg||'';render();
+}
+let idleT;function bump(){if(!S.session)return;clearTimeout(idleT);idleT=setTimeout(()=>lock('Locked after 3 minutes without activity.'),180000)}
+['pointerdown','keydown','scroll','touchstart'].forEach(ev=>addEventListener(ev,bump,{passive:true,capture:true}));
+
+/* ---------- recovery ---------- */
+function doRecWho(){
+  const u=(val('rc-user').trim()||val('rc-pick')).trim();
+  if(!u){showErr('rc-err',['Type your username, or pick your account from the list.']);return}
+  const acc=ACCS[u.toLowerCase()];
+  if(!acc){showErr('rc-err',['No account with that username was found on this device.']);return}
+  if(!acc.rec){showErr('rc-err',['This account has no recovery questions. If you have a backup, you can restore it from the sign-in screen.']);return}
+  const st=recState(acc);writeStore();
+  if(!st.left){showErr('rc-err',[`Recovery is paused after 3 wrong attempts. Try again in about ${st.wait}.`]);return}
+  S.rec={step:'qs',acc};render();focusSoon('#rc-a0');
+}
+async function doRecQs(){
+  const R=S.rec,acc=R.acc,ans=[norm(val('rc-a0')),norm(val('rc-a1'))],st=recState(acc);
+  if(!st.left){showErr('rc-err',[`Recovery is paused. Try again in about ${st.wait}.`]);return}
+  if(!ans[0]||!ans[1]){showErr('rc-err',['Answer both questions.']);return}
+  const btn=$('#rc-go');busy(btn,true,'Checking…');await tick();
+  const dek=await openRec(acc,ans);let data=null;
+  if(dek){try{data=await openVault(acc,dek)}catch{}}
+  if(!data){
+    acc.rec.tries.push(Date.now());writeStore();const s2=recState(acc);
+    if(!s2.left){S.rec={step:'who'};S.notice='';render();showErr('rc-err',[`Those answers did not match. Recovery is paused for about ${s2.wait}.`]);return}
+    S.rec={step:'qs',acc};render();showErr('rc-err',[`Those answers did not match. ${s2.left} attempt${s2.left===1?'':'s'} left.`]);return;
+  }
+  acc.rec.tries=[];writeStore();S.rec={step:'reset',acc,dek,data,recAns:ans,newQ:pick3()};render();focusSoon('#rc-pass');
+}
+async function doRecReset(){
+  const R=S.rec,acc=R.acc,p=val('rc-pass'),p2=val('rc-pass2'),ans=[0,1,2].map(i=>norm(val('rc-s'+i)));
+  let errs=[...checkPassword(p,p2,acc.username),...checkSecAnswers(ans)];
+  if(ans.some(a=>R.recAns.includes(a)))errs.push('Security answers must be different from your recovery answers.');
+  if(errs.length){showErr('rc-err',errs);return}
+  const btn=$('#rc-go');busy(btn,true,'Saving…');await tick();
+  const newDek=rand(32),draft={...acc,q:R.newQ.slice()};
+  draft.wraps=await makeWraps(draft,p,ans,newDek);draft.pv=await pvMake(p,draft.iter);draft.rec=await makeRec(draft,acc.rec.q,R.recAns,newDek);await sealVault(draft,newDek,R.data);
+  draft.fails=0;draft.lockUntil=0;ACCS[acc.username.toLowerCase()]=draft;writeStore();
+  S.rec=null;S.tab='in';S.step='creds';S.prefill=acc.username;S.notice='Vault recovered. Sign in with your new password and answers.';render();focusSoon('#in-pass');
+}
+
+/* ---------- vault logic ---------- */
+async function persist(){await sealVault(S.session.acc,S.session.dek,S.session.data);ACCS[S.session.ukey]=S.session.acc;writeStore()}
+async function saveEntry(){
+  const m=S.modal,d=m.draft;syncDraft();
+  const errs=[...entryErrors(d),...extraErrors(d)];if(errs.length){showErr('e-err',errs);return}
+  if(d.category==='__new'){const n=d.newCat.trim();S.session.data.categories.push(n);d.category=n}
+  d.fields=d.fields.filter(f=>f.kind!=='extra'||(f.group?(f.value.trim()||f.value):(f.label.trim()&&f.value))).map(f=>({...f,label:f.label.trim()}));d.name=d.name.trim();
+  const out={id:d.id,name:d.name,category:d.category,purpose:d.category==='Other'?d.purpose.trim():'',fields:d.fields};
+  const now=new Date().toISOString(),list=S.session.data.entries,idx=list.findIndex(e=>e.id===d.id);
+  if(idx>=0)list[idx]={...out,createdAt:list[idx].createdAt,updatedAt:now};else list.push({...out,createdAt:now,updatedAt:now});
+  const btn=$('#e-save')||$('#e-nosave');busy(btn,true,'Saving…');
+  try{await persist()}catch{showErr('e-err',['Could not save. Try again.']);busy(btn,false);return}
+  S.ui.open.add(d.id);S.modal=null;render();toast(idx>=0?'Changes saved':'Entry saved');
+}
+function findField(arg){const [eid,fid]=arg.split('|'),e=S.session.data.entries.find(x=>x.id===eid);return {e,f:e&&e.fields.find(x=>x.id===fid)}}
+let clipT;
+async function copyText(text,label){
+  let ok=false;
+  try{await navigator.clipboard.writeText(text);ok=true}catch{
+    try{const t=document.createElement('textarea');t.value=text;t.style.cssText='position:fixed;opacity:0';document.body.appendChild(t);t.select();ok=document.execCommand('copy');t.remove()}catch{}
+  }
+  if(!ok){toast('Copy was blocked. Show the value and select it instead.');return false}
+  toast(label);return true;
+}
+
+/* ---------- re-authentication (password + two shuffled answers, checked by decrypting) ---------- */
+async function reauth(p){
+  const acc=S.session.acc,m=S.modal,pw=val(p+'-pw'),a=[norm(val(p+'-a0')),norm(val(p+'-a1'))];
+  if(!pw||!a[0]||!a[1]){m.err='Enter your master password and answer both questions.';return null}
+  if(acc.lockUntil>Date.now()){lock(`Too many wrong attempts. Try again in ${lockMsg(acc.lockUntil-Date.now())}.`);return null}
+  const [i,j]=m.pair,lo=i<j?[i,a[0]]:[j,a[1]],hi=i<j?[j,a[1]]:[i,a[0]];
+  const d=await unwrap(acc,pw,lo[0],hi[0],lo[1],hi[1]);
+  if(!eq(d,S.session.dek)){
+    failAttempt(acc);if(acc.lockUntil>Date.now()){lock(`Too many wrong attempts. Try again in ${lockMsg(acc.lockUntil-Date.now())}.`);return null}
+    m.pair=shuffle([0,1,2]).slice(0,2);m.err='The password or an answer did not match. Check them and try again with the new questions.';return null;
+  }
+  acc.fails=0;acc.lockUntil=0;return {pw,ans:a};
+}
+async function doSub(btn){
+  const m=S.modal,acc=S.session.acc,sub=m.sub;
+  if(sub==='password')return doChangePw(btn);
+  const prefix={username:'un',secq:'sq',recq:'rq',delete:'dl'}[sub];
+  // validate form-specific input before spending time on key derivation
+  let pre=[],nu,nAns,rq,ra;
+  if(sub==='username'){nu=val('un-new').trim();if(!validUser(nu))pre.push('New username must be 3 to 24 letters, numbers, dots, dashes or underscores.');
+    else if(nu.toLowerCase()===acc.username.toLowerCase()&&nu===acc.username)pre.push('That is already your username.');
+    else if(ACCS[nu.toLowerCase()]&&nu.toLowerCase()!==S.session.ukey)pre.push('That username is already taken on this device.')}
+  if(sub==='secq'){nAns=[0,1,2].map(i=>norm(val('sq-n'+i)));pre=checkSecAnswers(nAns)}
+  if(sub==='recq'){rq=[val('rq-rq0').trim(),val('rq-rq1').trim()];ra=[norm(val('rq-ra0')),norm(val('rq-ra1'))];pre=checkRecovery(rq,ra,[])}
+  if(pre.length){showErr('sub-err',pre);return}
+  busy(btn,true,'Checking…');await tick();
+  const r=await reauth(prefix);
+  if(!r){if(S.session){render()}return}
+  if(sub==='recq'&&ra.some(x=>r.ans.includes(x))){m.err='Recovery answers must be different from your security answers.';render();return}
+  if(sub==='username'){
+    const old=S.session.ukey,nk=nu.toLowerCase();if(!acc.id)acc.id=old;
+    acc.username=nu;delete ACCS[old];ACCS[nk]=acc;S.session.ukey=nk;await persist();S.modal=null;render();toast('Username changed');
+  }else if(sub==='secq'){
+    const draft={...acc,q:m.newQ.slice()};draft.wraps=await makeWraps(draft,r.pw,nAns,S.session.dek);
+    acc.q=draft.q;acc.wraps=draft.wraps;await persist();S.modal=null;render();toast('Security questions changed');
+  }else if(sub==='recq'){
+    acc.rec=await makeRec(acc,rq,ra,S.session.dek);await persist();S.modal=null;render();toast('Recovery questions saved');
+  }else if(sub==='delete'){
+    delete ACCS[S.session.ukey];writeStore();lock('Account deleted from this browser.');
+  }
+}
+async function doChangePw(btn){
+  const S_=S.session,acc=S_.acc,old=val('cp-old'),ans=[0,1,2].map(i=>norm(val('cp-a'+i))),n=val('cp-new'),n2=val('cp-new2');
+  let errs=[];if(!old)errs.push('Enter your current master password.');if(ans.some(a=>!a))errs.push('Answer all three questions.');
+  errs=errs.concat(checkPassword(n,n2,acc.username,'The new password'));
+  if(errs.length){showErr('sub-err',errs);return}
+  busy(btn,true,'Checking…');await tick();
+  for(const [i,j] of PAIRS){const d=await unwrap(acc,old,i,j,ans[i],ans[j]);
+    if(!eq(d,S_.dek)){failAttempt(acc);if(acc.lockUntil>Date.now()){lock(`Too many wrong attempts. Try again in ${lockMsg(acc.lockUntil-Date.now())}.`);return}
+      busy(btn,false);showErr('sub-err',['The current password or one of the answers is wrong.']);return}}
+  acc.wraps=await makeWraps(acc,n,ans,S_.dek);acc.pv=await pvMake(n,acc.iter);await persist();S.modal=null;render();toast('Master password changed');
+}
+
+/* ---------- actions ---------- */
+function openSub(sub){S.modal={type:'settings',sub,pair:shuffle([0,1,2]).slice(0,2),newQ:pick3(),err:''};render();focusSoon('#f-sub input')}
+const A={
+ tab(a){S.tab=a;S.step='creds';S.pending=null;S.notice='';S.restore=false;S.rec=null;render()},
+ reroll(){S.suQ=pick3();render()},
+ 'back-creds'(){S.step='creds';S.pending=null;S.notice='';render()},
+ 'restore-open'(){S.restore=true;render()},'restore-close'(){S.restore=false;render()},
+ 'rec-open'(){S.rec={step:'who'};render();focusSoon('#rc-user')},'rec-close'(){S.rec=null;render()},
+ 'rec-back'(){S.rec={step:'who'};render()},'rec-reroll'(){S.rec.newQ=pick3();render()},
+ 'toggle-pw'(a,b){a.split(',').forEach(id=>{const i=document.getElementById(id);if(i)i.type=i.type==='password'?'text':'password'});b.textContent=b.textContent==='Show'?'Hide':'Show'},
+ lock(){lock('Vault locked.')},
+ cat(a){S.ui.cat=a;S.ui.confirmDel=null;render()},
+ toggle(id){if(S.ui.open.has(id)){S.ui.open.delete(id);const e=S.session.data.entries.find(x=>x.id===id);e&&e.fields.forEach(f=>S.ui.revealed.delete(f.id))}else S.ui.open.add(id);S.ui.confirmDel=null;renderList()},
+ reveal(a){const {f}=findField(a);if(!f)return;S.ui.revealed.has(f.id)?S.ui.revealed.delete(f.id):S.ui.revealed.add(f.id);renderList()},
+ async copy(a){const {f}=findField(a);if(!f)return;if(await copyText(f.value,`${f.label} copied. Clears in 25 seconds.`)){clearTimeout(clipT);clipT=setTimeout(()=>{try{navigator.clipboard.writeText(' ')}catch{}},25000)}},
+ 'del-ask'(id){S.ui.confirmDel=id;renderList()},'del-no'(){S.ui.confirmDel=null;renderList()},
+ async 'del-yes'(id){const l=S.session.data.entries,i=l.findIndex(e=>e.id===id);if(i<0)return;l.splice(i,1);S.ui.confirmDel=null;S.ui.open.delete(id);await persist();render();toast('Entry deleted')},
+ add(){S.modal={type:'entry',mode:'new',stage:'basics',draft:newDraft()};render();focusSoon('#e-name')},
+ edit(id){const e=S.session.data.entries.find(x=>x.id===id);if(!e)return;const d=JSON.parse(JSON.stringify(e));d.purpose=d.purpose||'';d.newCat='';S.modal={type:'entry',mode:'edit',stage:'all',draft:d};render();focusSoon('#e-name')},
+ settings(){S.modal={type:'settings',sub:null};render()},
+ 'settings-rec'(){openSub('recq')},
+ sub(a){openSub(a)},'sub-back'(){S.modal={type:'settings',sub:null};render()},
+ 'sq-reroll'(){S.modal.newQ=pick3();render()},
+ close(){S.modal=null;render()},
+ scrim(a,b,ev){if(ev.target===b)A.close()},
+ gen(){const i=$('#e-pass');i.value=genPassword();i.type='text';const b=i.parentElement.querySelector('[data-act="toggle-pw"]');if(b)b.textContent='Hide'},
+ 'ask-yes'(){S.modal.stage='extras';render();focusSoon('[data-act=quick]')},
+ async 'ask-no'(){await saveEntry()},
+ 'ask-back'(){syncDraft();S.modal.stage='ask';render()},
+ 'back-basics'(){S.modal.stage='basics';render()},
+ quick(i){syncDraft();addExtra(+i);render();const q=QUICK[+i];requestAnimationFrame(()=>{const l=q.group?$$('.gcard .g-user'):$$('.xrow '+(q.blank?'.x-label':'.x-value'));const x=l[l.length-1];x&&x.focus()})},
+ xrm(id){syncDraft();const d=S.modal.draft;d.fields=d.fields.filter(f=>f.id!==id);render()},
+ grm(g){syncDraft();const d=S.modal.draft;d.fields=d.fields.filter(f=>f.group!==g);render()},
+ async 'copy-backup'(){const t=$('#bk-text');t.select();await copyText(t.value,'Backup copied')}
+};
+function addExtra(i){
+  const q=QUICK[i],d=S.modal.draft;
+  if(q.group){const g=uid();d.fields.push({id:uid(),label:gl(q.gname)+' username',value:'',secret:false,kind:'extra',group:g,part:'u',gname:q.gname},{id:uid(),label:gl(q.gname)+' password',value:'',secret:true,kind:'extra',group:g,part:'p',gname:q.gname})}
+  else d.fields.push({id:uid(),label:q.blank?'':q.label,value:'',secret:q.secret,kind:'extra'});
+}
+
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;const fn=A[b.dataset.act];if(!fn)return;
+  if(b.dataset.act==='scrim'&&e.target!==b)return;if(b.tagName==='BUTTON')e.preventDefault();fn(b.dataset.arg,b,e);
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&S.modal)A.close()});
+document.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.classList.contains('x-secret')){const r=t.closest('.xrow');$('.x-value',r).type=t.checked?'password':'text'}
+  if(t.id==='e-cat'&&S.modal&&S.modal.type==='entry'){syncDraft();render();focusSoon(t.value==='Other'?'#e-purpose':t.value==='__new'?'#e-newcat':'#e-cat')}
+});
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.dataset&&t.dataset.meter){const p=t.dataset.meter,[l,w,c]=level(entropy(t.value)),bar=$('#'+p+'-bar'),lb=$('#'+p+'-lbl');bar.style.width=t.value?w*100+'%':'0';bar.style.background=c;lb.textContent=t.value?l:''}
+  if(t.id==='in-user'||t.id==='in-pass'){fieldErr(t.id,'')}
+  if(t.id==='search'){S.ui.q=t.value;renderList()}
+});
+document.addEventListener('submit',async e=>{
+  e.preventDefault();const id=e.target.id;
+  if(id==='f-signup')await doSignup();
+  else if(id==='f-creds')await doCreds();
+  else if(id==='f-qs')await doQs();
+  else if(id==='f-restore')doRestore();
+  else if(id==='f-rec-who')doRecWho();
+  else if(id==='f-rec-qs')await doRecQs();
+  else if(id==='f-rec-reset')await doRecReset();
+  else if(id==='f-sub')await doSub($('#sub-go'));
+  else if(id==='f-entry'){
+    const m=S.modal;syncDraft();
+    if(m.mode==='edit'||m.stage==='extras'){await saveEntry()}
+    else if(m.stage==='basics'){const errs=entryErrors(m.draft);if(errs.length){showErr('e-err',errs);return}m.stage='ask';render();focusSoon('#e-nosave')}
+  }
+});
+
+/* ---------- restore ---------- */
+function doRestore(){
+  const t=val('rs-text').trim();let acc;
+  try{if(!t.startsWith('LOCKBOOK1:'))throw 0;acc=JSON.parse(atob(t.slice(10)));
+    const str=x=>typeof x==='string',wrapOk=w=>w&&str(w.s)&&str(w.iv)&&str(w.ct);
+    const ok=acc&&acc.v===1&&validUser(acc.username)&&Number.isInteger(acc.iter)&&acc.iter>=100000&&acc.iter<=1000000&&Array.isArray(acc.q)&&acc.q.length===3&&acc.q.every(q=>QMAP[q])&&['01','02','12'].every(k=>acc.wraps&&wrapOk(acc.wraps[k]))&&acc.vault&&str(acc.vault.iv)&&str(acc.vault.ct)&&(acc.id===undefined||(str(acc.id)&&acc.id.length<60));
+    if(!ok)throw 0;
+    if(acc.pv&&!(str(acc.pv.s)&&str(acc.pv.h)))throw 0;
+    if(acc.rec){const r=acc.rec;if(!(Array.isArray(r.q)&&r.q.length===2&&r.q.every(str)&&wrapOk(r)&&Number.isInteger(r.iter)&&r.iter>=100000&&r.iter<=2000000))throw 0;r.tries=(Array.isArray(r.tries)?r.tries:[]).filter(Number.isFinite).slice(-10)}
+  }catch{showErr('rs-err',['That does not look like a Lockbook backup. Copy the whole text, including the part before the colon.']);return}
+  const k=acc.username.toLowerCase();
+  if(ACCS[k]&&!S.confirmRestore){S.confirmRestore=true;showErr('rs-err',[`An account named ${acc.username} already exists here. Press Restore again to replace it with the backup.`]);return}
+  S.confirmRestore=false;acc.fails=0;acc.lockUntil=0;ACCS[k]=acc;writeStore();
+  S.restore=false;S.tab='in';S.step='creds';S.prefill=acc.username;S.notice='Backup restored. Sign in with your password and answers.';render();focusSoon('#in-pass');
+}
+render();
+})();
+</script>
