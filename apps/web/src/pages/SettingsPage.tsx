@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { SecretInput } from '../components/SecretInput';
+import { InstallAppBanner } from '../components/InstallAppBanner';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { VaultShell } from '../components/VaultShell';
 import {
@@ -753,6 +754,7 @@ export const SettingsPage: React.FC = () => {
                   <ThemeToggle />
                 </div>
               </div>
+              <InstallAppBanner alwaysShowInSettings />
             </section>
 
             {/* Backup Section */}

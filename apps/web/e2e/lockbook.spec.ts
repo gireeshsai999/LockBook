@@ -123,6 +123,39 @@ test.describe('Lockbook E2E & Cross-Device Lockout', () => {
     await expect(page.getByRole('heading', { name: 'Two custom recovery questions' })).toBeVisible();
   });
 
+  test('PWA manifest, icons, and service worker are valid and accessible', async ({ page, request }) => {
+    const manifestRes = await request.get('/manifest.webmanifest');
+    expect(manifestRes.ok()).toBe(true);
+    const manifest = await manifestRes.json() as {
+      name: string;
+      short_name: string;
+      display: string;
+      start_url: string;
+      icons: Array<{ src: string; sizes: string; purpose?: string }>;
+    };
+    expect(manifest.name).toBe('LockBook');
+    expect(manifest.short_name).toBe('LockBook');
+    expect(manifest.display).toBe('standalone');
+    expect(manifest.start_url).toBe('/');
+    expect(manifest.icons.length).toBeGreaterThanOrEqual(3);
+
+    for (const icon of manifest.icons) {
+      const iconRes = await request.get(icon.src);
+      expect(iconRes.ok(), `Icon ${icon.src} should be accessible`).toBe(true);
+    }
+
+    const swRes = await request.get('/sw.js');
+    expect(swRes.ok()).toBe(true);
+
+    await page.goto('/');
+    const swRegistered = await page.evaluate(async () => {
+      if (!('serviceWorker' in navigator)) return false;
+      const reg = await navigator.serviceWorker.ready;
+      return Boolean(reg.active);
+    });
+    expect(swRegistered).toBe(true);
+  });
+
   test('signup masks all password, security answer, and recovery answer inputs and preserves value on toggle', async ({ page }) => {
     await page.goto('/signup');
 

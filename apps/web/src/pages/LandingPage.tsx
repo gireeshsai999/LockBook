@@ -11,6 +11,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { Navbar } from '../components/Navbar';
+import { InstallAppBanner } from '../components/InstallAppBanner';
 import { VaultDoorAnimation } from '../components/VaultDoorAnimation';
 import { LockbookLogo } from '../components/LockbookLogo';
 import { useRouter } from '../context/RouterContext';
@@ -63,6 +64,9 @@ export const LandingPage: React.FC = () => {
       <main className="flex-1">
         {/* Hero */}
         <section className="relative overflow-hidden border-b border-[var(--line)]">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-6">
+            <InstallAppBanner />
+          </div>
           <div className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-20 grid lg:grid-cols-12 gap-10 items-center">
             <div className="lg:col-span-7 space-y-6">
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-semibold">
