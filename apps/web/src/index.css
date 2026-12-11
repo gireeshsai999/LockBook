@@ -1,23 +1,27 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #F4F7FA;
+  --bg: #F3F6FA;
+  --bg-grad: radial-gradient(circle at 12% 8%, rgba(11, 107, 91, 0.08), transparent 42%), radial-gradient(circle at 88% 12%, rgba(2, 132, 199, 0.08), transparent 40%);
   --surface: #FFFFFF;
-  --raised: #FFFFFF;
-  --glass: rgba(255, 255, 255, 0.82);
-  --ink: #10202E;
-  --muted: #526372;
-  --line: #CBD5DD;
+  --raised: #F8FAFC;
+  --glass: rgba(255, 255, 255, 0.85);
+  --ink: #0D1B2A;
+  --muted: #526477;
+  --line: #D5DFE8;
   --accent: #0B6B5B;
   --accent-2: #0284C7;
   --accent-ink: #FFFFFF;
-  --accent-soft: #D7ECE6;
-  --violet-glow: rgba(139, 92, 246, 0.12);
-  --brass: #B47B14;
-  --brass-soft: #F7E6C4;
-  --bad: #B3261E;
-  --bad-soft: #F8DAD7;
-  --ok: #1B7A43;
+  --accent-soft: rgba(11, 107, 91, 0.10);
+  --glow-primary: 0 8px 24px -6px rgba(11, 107, 91, 0.35);
+  --focus-glow: 0 0 0 3px rgba(11, 107, 91, 0.16);
+  --card-shadow: 0 12px 32px -12px rgba(13, 27, 42, 0.08);
+  --brass: #B45309;
+  --brass-soft: #FEF3C7;
+  --bad: #DC2626;
+  --bad-soft: #FEE2E2;
+  --ok: #059669;
+  --ok-soft: #D1FAE5;
   --font-display: 'Bricolage Grotesque', 'Segoe UI', system-ui, sans-serif;
   --font-body: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
@@ -25,45 +29,53 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #07121C;
-    --surface: #0F2133;
-    --raised: #13283E;
-    --glass: rgba(15, 33, 51, 0.78);
-    --ink: #E3ECF2;
-    --muted: #95A7B6;
-    --line: #21394F;
+    --bg: #060D16;
+    --bg-grad: radial-gradient(circle at 15% 10%, rgba(45, 212, 191, 0.10), transparent 45%), radial-gradient(circle at 85% 15%, rgba(56, 189, 248, 0.10), transparent 42%);
+    --surface: #0C1826;
+    --raised: #112235;
+    --glass: rgba(12, 24, 38, 0.82);
+    --ink: #E6EFF7;
+    --muted: #8FA3B8;
+    --line: #1E344A;
     --accent: #2DD4BF;
     --accent-2: #38BDF8;
-    --accent-ink: #04201A;
+    --accent-ink: #041E1A;
     --accent-soft: rgba(45, 212, 191, 0.14);
-    --violet-glow: rgba(139, 92, 246, 0.18);
-    --brass: #E8B04B;
-    --brass-soft: rgba(232, 176, 75, 0.16);
-    --bad: #FF8F85;
-    --bad-soft: rgba(255, 143, 133, 0.14);
-    --ok: #5ED08A;
+    --glow-primary: 0 0 24px -4px rgba(45, 212, 191, 0.45), 0 8px 20px -6px rgba(56, 189, 248, 0.25);
+    --focus-glow: 0 0 0 3px rgba(45, 212, 191, 0.20), 0 0 16px -4px rgba(45, 212, 191, 0.28);
+    --card-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.55);
+    --brass: #FBBF24;
+    --brass-soft: rgba(251, 191, 36, 0.14);
+    --bad: #FB7185;
+    --bad-soft: rgba(251, 113, 133, 0.14);
+    --ok: #34D399;
+    --ok-soft: rgba(52, 211, 153, 0.14);
     color-scheme: dark;
   }
 }
 
 :root[data-theme="dark"] {
-  --bg: #07121C;
-  --surface: #0F2133;
-  --raised: #13283E;
-  --glass: rgba(15, 33, 51, 0.78);
-  --ink: #E3ECF2;
-  --muted: #95A7B6;
-  --line: #21394F;
+  --bg: #060D16;
+  --bg-grad: radial-gradient(circle at 15% 10%, rgba(45, 212, 191, 0.10), transparent 45%), radial-gradient(circle at 85% 15%, rgba(56, 189, 248, 0.10), transparent 42%);
+  --surface: #0C1826;
+  --raised: #112235;
+  --glass: rgba(12, 24, 38, 0.82);
+  --ink: #E6EFF7;
+  --muted: #8FA3B8;
+  --line: #1E344A;
   --accent: #2DD4BF;
   --accent-2: #38BDF8;
-  --accent-ink: #04201A;
+  --accent-ink: #041E1A;
   --accent-soft: rgba(45, 212, 191, 0.14);
-  --violet-glow: rgba(139, 92, 246, 0.18);
-  --brass: #E8B04B;
-  --brass-soft: rgba(232, 176, 75, 0.16);
-  --bad: #FF8F85;
-  --bad-soft: rgba(255, 143, 133, 0.14);
-  --ok: #5ED08A;
+  --glow-primary: 0 0 24px -4px rgba(45, 212, 191, 0.45), 0 8px 20px -6px rgba(56, 189, 248, 0.25);
+  --focus-glow: 0 0 0 3px rgba(45, 212, 191, 0.20), 0 0 16px -4px rgba(45, 212, 191, 0.28);
+  --card-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.55);
+  --brass: #FBBF24;
+  --brass-soft: rgba(251, 191, 36, 0.14);
+  --bad: #FB7185;
+  --bad-soft: rgba(251, 113, 133, 0.14);
+  --ok: #34D399;
+  --ok-soft: rgba(52, 211, 153, 0.14);
   color-scheme: dark;
 }
 
@@ -76,6 +88,8 @@ body {
   margin: 0;
   padding: 0;
   background-color: var(--bg);
+  background-image: var(--bg-grad);
+  background-attachment: fixed;
   color: var(--ink);
   font-family: var(--font-body);
   font-size: 15px;
@@ -86,7 +100,7 @@ body {
 
 h1, h2, h3, h4 {
   font-family: var(--font-display);
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
   line-height: 1.15;
 }
 
@@ -105,8 +119,30 @@ h1, h2, h3, h4 {
 
 .vault-glass {
   background: var(--glass);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.vault-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--card-shadow);
+}
+
+.btn-glow {
+  background: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%);
+  color: var(--accent-ink);
+  box-shadow: var(--glow-primary);
+  transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.2s ease;
+}
+
+.btn-glow:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.btn-glow:active:not(:disabled) {
+  transform: translateY(0);
 }
 
 .touch-target {

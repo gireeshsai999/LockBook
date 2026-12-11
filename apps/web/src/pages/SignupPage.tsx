@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, RefreshCw, ShieldCheck } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { RefreshCw, ShieldCheck } from 'lucide-react';
 import { Navbar } from '../components/Navbar';
+import { SecretInput } from '../components/SecretInput';
 import { QUESTION_BANK, QUESTION_MAP } from '../crypto/constants';
 import { normalizeAnswer, shuffleArray } from '../crypto/utils';
 import {
@@ -26,7 +28,6 @@ export const SignupPage: React.FC = () => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [password2, setPassword2] = useState('');
-  const [showPw, setShowPw] = useState(false);
   const [qIds, setQIds] = useState<[string, string, string]>(() => pickThreeQuestions());
   const [secAnswers, setSecAnswers] = useState<[string, string, string]>(['', '', '']);
   const [recQuestions, setRecQuestions] = useState<[string, string]>(['', '']);
@@ -74,14 +75,14 @@ export const SignupPage: React.FC = () => {
       }
 
       setLockNotice(
-        'Account created. Sign in to open your vault. You will be asked two of your three questions.',
+        'Vault created! Sign in with your username, master password, and two security questions.',
       );
       navigate(`/signin?u=${encodeURIComponent(trimmedUser)}`);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Something went wrong while creating the vault.';
+      const msg = err instanceof Error ? err.message : 'Something went wrong while creating your vault.';
       setErrors([
         msg === 'SUPABASE_NOT_CONFIGURED'
-          ? 'Supabase environment variables are not configured. Check .env setup.'
+          ? 'Supabase environment variables are not configured in apps/web/.env.local.'
           : msg,
       ]);
     } finally {
@@ -90,18 +91,25 @@ export const SignupPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--bg)]">
+    <div className="min-h-screen flex flex-col">
       <Navbar />
-      <main className="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12">
-        <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 sm:p-8 shadow-xl space-y-6">
+      <main className="flex-1 max-w-2xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12">
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.25 }}
+          className="vault-card rounded-2xl p-6 sm:p-8 space-y-6"
+        >
           <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 text-xs font-mono-secret text-[var(--accent)]">
-              <ShieldCheck className="w-4 h-4" />
-              NEW ZERO-KNOWLEDGE VAULT
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-semibold">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              Create Your Vault
             </div>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold">Create your Lockbook account</h1>
+            <h1 className="font-display text-2xl sm:text-3xl font-bold">
+              Welcome to LockBook 2.0
+            </h1>
             <p className="text-sm text-[var(--muted)]">
-              Your master password and answers never leave this browser.
+              Set up one master password, three security questions, and two backup recovery questions.
             </p>
           </div>
 
@@ -109,7 +117,7 @@ export const SignupPage: React.FC = () => {
             {/* Username */}
             <div className="space-y-1.5">
               <label htmlFor="su-user" className="block text-sm font-semibold">
-                Choose a username
+                Username
               </label>
               <input
                 id="su-user"
@@ -119,84 +127,83 @@ export const SignupPage: React.FC = () => {
                 spellCheck={false}
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                className="w-full min-h-[44px] px-3.5 rounded-lg border border-[var(--line)] bg-[var(--raised)] text-sm"
-                placeholder="e.g. arjun.mehta"
+                className="w-full min-h-[44px] px-3.5 rounded-xl border border-[var(--line)] bg-[var(--raised)] text-sm focus:outline-none focus:border-[var(--accent)] focus:shadow-[var(--focus-glow)] transition-all"
+                placeholder="e.g. alex.morgan"
               />
               <p className="text-xs text-[var(--muted)]">
-                3 to 24 letters, numbers, dots, dashes or underscores.
+                3 to 24 characters (letters, numbers, dots, dashes, or underscores).
               </p>
             </div>
 
             {/* Master Password */}
-            <div className="space-y-2">
-              <label htmlFor="su-pass" className="block text-sm font-semibold">
-                Master password
-              </label>
-              <div className="flex gap-2">
-                <input
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <label htmlFor="su-pass" className="block text-sm font-semibold">
+                  Master password
+                </label>
+                <SecretInput
                   id="su-pass"
-                  type={showPw ? 'text' : 'password'}
+                  label="master password"
                   autoComplete="new-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="flex-1 min-h-[44px] px-3.5 rounded-lg border border-[var(--line)] bg-[var(--raised)] font-mono-secret text-sm"
+                  placeholder="At least 10 characters"
                 />
-                <button
-                  type="button"
-                  onClick={() => setShowPw((s) => !s)}
-                  className="px-3.5 min-h-[44px] rounded-lg border border-[var(--line)] bg-[var(--raised)] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  {showPw ? 'Hide' : 'Show'}
-                </button>
-              </div>
-              <div className="flex items-center gap-3">
-                <div className="flex-1 h-1.5 rounded-full bg-[var(--line)] overflow-hidden">
-                  <div
-                    className="h-full transition-all duration-200"
+                <div className="flex items-center gap-2.5">
+                  <div className="flex-1 h-1.5 rounded-full bg-[var(--line)] overflow-hidden">
+                    <div
+                      className="h-full transition-all duration-200"
+                      style={{
+                        width: password ? `${strength.score * 100}%` : '0%',
+                        backgroundColor:
+                          strength.tone === 'bad'
+                            ? 'var(--bad)'
+                            : strength.tone === 'warn'
+                              ? 'var(--brass)'
+                              : 'var(--ok)',
+                      }}
+                    />
+                  </div>
+                  <span
+                    className="text-xs font-semibold min-w-[44px] text-right"
                     style={{
-                      width: password ? `${strength.score * 100}%` : '0%',
-                      backgroundColor:
+                      color:
                         strength.tone === 'bad'
                           ? 'var(--bad)'
                           : strength.tone === 'warn'
                             ? 'var(--brass)'
                             : 'var(--ok)',
                     }}
-                  />
+                  >
+                    {password ? strength.label : ''}
+                  </span>
                 </div>
-                <span className="text-xs font-medium text-[var(--muted)] min-w-[48px] text-right">
-                  {password ? strength.label : ''}
-                </span>
               </div>
-              <p className="text-xs text-[var(--muted)]">
-                At least 10 characters and must not contain your username.
-              </p>
-            </div>
 
-            <div className="space-y-1.5">
-              <label htmlFor="su-pass2" className="block text-sm font-semibold">
-                Repeat master password
-              </label>
-              <input
-                id="su-pass2"
-                type={showPw ? 'text' : 'password'}
-                autoComplete="new-password"
-                value={password2}
-                onChange={(e) => setPassword2(e.target.value)}
-                className="w-full min-h-[44px] px-3.5 rounded-lg border border-[var(--line)] bg-[var(--raised)] font-mono-secret text-sm"
-              />
+              <div className="space-y-2">
+                <label htmlFor="su-pass2" className="block text-sm font-semibold">
+                  Confirm password
+                </label>
+                <SecretInput
+                  id="su-pass2"
+                  label="confirm password"
+                  autoComplete="new-password"
+                  value={password2}
+                  onChange={(e) => setPassword2(e.target.value)}
+                  placeholder="Re-enter password"
+                />
+              </div>
             </div>
 
             {/* 3 Security Questions */}
-            <div className="rounded-xl border border-[var(--line)] bg-[var(--bg)]/60 p-4 sm:p-5 space-y-4">
+            <div className="rounded-xl border border-[var(--line)] bg-[var(--bg)]/50 p-4 sm:p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="font-display text-base font-semibold">
-                    Your three security questions
+                    Security questions
                   </h2>
                   <p className="text-xs text-[var(--muted)]">
-                    Asked two at a time on every sign-in. Use a distinct answer for each.
+                    We&apos;ll ask two of these when you sign in. Use a unique answer for each.
                   </p>
                 </div>
                 <button
@@ -205,10 +212,10 @@ export const SignupPage: React.FC = () => {
                     setQIds(pickThreeQuestions());
                     setSecAnswers(['', '', '']);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 min-h-[40px] rounded-lg border border-[var(--line)] bg-[var(--surface)] text-xs font-medium hover:border-[var(--accent)] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 min-h-[38px] rounded-lg border border-[var(--line)] bg-[var(--surface)] text-xs font-medium hover:border-[var(--accent)] transition-colors cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
-                  Show different questions
+                  Shuffle questions
                 </button>
               </div>
 
@@ -220,9 +227,10 @@ export const SignupPage: React.FC = () => {
                     </span>
                     {QUESTION_MAP[qId]}
                   </label>
-                  <input
+                  <SecretInput
                     id={`su-a${idx}`}
-                    type="text"
+                    label={`security answer ${idx + 1}`}
+                    mono={false}
                     autoCapitalize="off"
                     spellCheck={false}
                     value={secAnswers[idx]}
@@ -231,30 +239,33 @@ export const SignupPage: React.FC = () => {
                       next[idx] = e.target.value;
                       setSecAnswers(next);
                     }}
-                    className="w-full min-h-[44px] px-3.5 rounded-lg border border-[var(--line)] bg-[var(--raised)] text-sm"
+                    placeholder="Your secret answer"
                   />
                 </div>
               ))}
             </div>
 
             {/* 2 Custom Recovery Questions */}
-            <div className="rounded-xl border border-[var(--line)] bg-[var(--bg)]/60 p-4 sm:p-5 space-y-4">
+            <div className="rounded-xl border border-[var(--line)] bg-[var(--bg)]/50 p-4 sm:p-5 space-y-4">
               <div>
                 <h2 className="font-display text-base font-semibold">
-                  Your two custom recovery questions
+                  Recovery questions
                 </h2>
                 <p className="text-xs text-[var(--muted)] mt-0.5">
-                  Used only if you forget your username or master password. Do not include the answer inside the question.
+                  Write two personal questions in case you ever forget your username or password.
                 </p>
               </div>
 
               {[0, 1].map((idx) => (
-                <div key={idx} className="space-y-2 pt-2 border-t border-[var(--line)] first:border-t-0 first:pt-0">
+                <div
+                  key={idx}
+                  className="space-y-2.5 pt-3 border-t border-[var(--line)] first:border-t-0 first:pt-0"
+                >
                   <label htmlFor={`su-rq${idx}`} className="block text-sm font-medium">
-                    <span className="font-mono-secret text-xs text-[var(--brass)] mr-2">
+                    <span className="font-mono-secret text-xs text-[var(--accent-2)] mr-2">
                       R{idx + 1}
                     </span>
-                    Your question
+                    Custom question
                   </label>
                   <input
                     id={`su-rq${idx}`}
@@ -268,17 +279,21 @@ export const SignupPage: React.FC = () => {
                     }}
                     placeholder={
                       idx === 0
-                        ? 'For example: What was written on the note in my wallet?'
-                        : 'For example: What did I name my first online account?'
+                        ? 'e.g. What was written inside my first notebook?'
+                        : 'e.g. What did I name my first online account?'
                     }
-                    className="w-full min-h-[44px] px-3.5 rounded-lg border border-[var(--line)] bg-[var(--raised)] text-sm"
+                    className="w-full min-h-[44px] px-3.5 rounded-xl border border-[var(--line)] bg-[var(--raised)] text-sm focus:outline-none focus:border-[var(--accent)] focus:shadow-[var(--focus-glow)] transition-all"
                   />
-                  <label htmlFor={`su-ra${idx}`} className="block text-xs font-medium text-[var(--muted)]">
+                  <label
+                    htmlFor={`su-ra${idx}`}
+                    className="block text-xs font-medium text-[var(--muted)]"
+                  >
                     Recovery answer (min 6 characters)
                   </label>
-                  <input
+                  <SecretInput
                     id={`su-ra${idx}`}
-                    type="text"
+                    label={`recovery answer ${idx + 1}`}
+                    mono={false}
                     autoCapitalize="off"
                     spellCheck={false}
                     value={recAnswers[idx]}
@@ -287,7 +302,7 @@ export const SignupPage: React.FC = () => {
                       next[idx] = e.target.value;
                       setRecAnswers(next);
                     }}
-                    className="w-full min-h-[44px] px-3.5 rounded-lg border border-[var(--line)] bg-[var(--raised)] text-sm"
+                    placeholder="Hidden answer"
                   />
                 </div>
               ))}
@@ -296,7 +311,7 @@ export const SignupPage: React.FC = () => {
             {errors.length > 0 && (
               <div
                 role="alert"
-                className="rounded-lg bg-[var(--bad-soft)] text-[var(--bad)] p-3.5 text-sm space-y-1"
+                className="rounded-xl bg-[var(--bad-soft)] text-[var(--bad)] p-3.5 text-sm space-y-1"
               >
                 <ul className="list-disc pl-5 space-y-0.5">
                   {errors.map((err, i) => (
@@ -309,9 +324,9 @@ export const SignupPage: React.FC = () => {
             <button
               type="submit"
               disabled={busy}
-              className="w-full min-h-[48px] rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] font-semibold text-sm hover:brightness-110 disabled:opacity-60 transition-all cursor-pointer"
+              className="btn-glow w-full min-h-[48px] rounded-xl font-semibold text-sm disabled:opacity-60 cursor-pointer"
             >
-              {busy ? 'Encrypting and creating vault…' : 'Create my vault'}
+              {busy ? 'Creating your vault…' : 'Create my vault'}
             </button>
           </form>
 
@@ -320,12 +335,12 @@ export const SignupPage: React.FC = () => {
             <button
               type="button"
               onClick={() => navigate('/signin')}
-              className="text-[var(--accent)] underline underline-offset-4 cursor-pointer"
+              className="text-[var(--accent)] font-medium hover:underline underline-offset-4 cursor-pointer"
             >
               Sign in
             </button>
           </p>
-        </div>
+        </motion.div>
       </main>
     </div>
   );

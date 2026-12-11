@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { motion } from 'framer-motion';
 import { ArrowLeft, KeyRound, RefreshCw } from 'lucide-react';
 import { Navbar } from '../components/Navbar';
+import { SecretInput } from '../components/SecretInput';
 import { QUESTION_BANK, QUESTION_MAP } from '../crypto/constants';
 import { normalizeAnswer, shuffleArray } from '../crypto/utils';
 import {
@@ -59,7 +61,7 @@ export const RecoverPage: React.FC = () => {
     e.preventDefault();
     setErrors([]);
     if (!username.trim() && !selectedId) {
-      setErrors(['Enter your username, or pick your masked account from the list.']);
+      setErrors(['Enter your username, or select your masked account from the list.']);
       return;
     }
 
@@ -114,7 +116,6 @@ export const RecoverPage: React.FC = () => {
       );
 
       if (!opened) {
-        // Record failed attempt on server
         const failRes = await recoverResetAccount({
           accountId: lookup.account_id,
           recAuthSecret: 'invalid_' + crypto.randomUUID(),
@@ -188,7 +189,7 @@ export const RecoverPage: React.FC = () => {
         return;
       }
 
-      setLockNotice('Vault recovered. Sign in with your new master password and security answers.');
+      setLockNotice('Vault recovered! Sign in with your new master password and security answers.');
       navigate(`/signin?u=${encodeURIComponent(res.username ?? '')}`);
     } catch (err) {
       setErrors([err instanceof Error ? err.message : 'Reset failed.']);
@@ -200,20 +201,25 @@ export const RecoverPage: React.FC = () => {
   const strength = getPasswordStrength(newPw);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--bg)]">
+    <div className="min-h-screen flex flex-col">
       <Navbar />
       <main className="flex-1 max-w-lg w-full mx-auto px-4 sm:px-6 py-10 sm:py-14">
-        <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 sm:p-8 shadow-xl space-y-6">
-          <div className="space-y-1.5">
-            <div className="inline-flex items-center gap-2 text-xs font-mono-secret text-[var(--brass)]">
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.25 }}
+          className="vault-card rounded-2xl p-6 sm:p-8 space-y-6"
+        >
+          <div className="space-y-2">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--brass-soft)] text-[var(--brass)] text-xs font-semibold">
               <KeyRound className="w-3.5 h-3.5" />
-              ACCOUNT RECOVERY · 3 TRIES PER 8 HOURS
+              Account Recovery · 3 tries per 8 hours
             </div>
             <h1 className="font-display text-2xl font-bold">
               {step === 'who'
                 ? 'Recover your vault'
                 : step === 'qs'
-                  ? 'Answer your recovery questions'
+                  ? 'Answer recovery questions'
                   : 'Set new sign-in details'}
             </h1>
           </div>
@@ -221,7 +227,7 @@ export const RecoverPage: React.FC = () => {
           {step === 'who' && (
             <form onSubmit={handleWho} className="space-y-4">
               <p className="text-sm text-[var(--muted)]">
-                Enter your username or select your masked account if you forgot it.
+                Enter your username, or choose your masked account if you forgot it.
               </p>
               <div className="space-y-1.5">
                 <label htmlFor="rc-user" className="block text-sm font-semibold">
@@ -235,15 +241,15 @@ export const RecoverPage: React.FC = () => {
                     setUsername(e.target.value);
                     setSelectedId('');
                   }}
-                  placeholder="Leave empty if you forgot it"
-                  className="w-full min-h-[44px] px-3.5 rounded-lg border border-[var(--line)] bg-[var(--raised)] text-sm"
+                  placeholder="Leave empty if forgotten"
+                  className="w-full min-h-[44px] px-3.5 rounded-xl border border-[var(--line)] bg-[var(--raised)] text-sm focus:outline-none focus:border-[var(--accent)] focus:shadow-[var(--focus-glow)]"
                 />
               </div>
 
               {maskedList.length > 0 && (
                 <div className="space-y-1.5">
                   <label htmlFor="rc-pick" className="block text-sm font-semibold">
-                    Forgot it? Pick your masked account
+                    Or pick your masked account
                   </label>
                   <select
                     id="rc-pick"
@@ -252,7 +258,7 @@ export const RecoverPage: React.FC = () => {
                       setSelectedId(e.target.value);
                       setUsername('');
                     }}
-                    className="w-full min-h-[44px] px-3.5 rounded-lg border border-[var(--line)] bg-[var(--raised)] font-mono-secret text-sm"
+                    className="w-full min-h-[44px] px-3.5 rounded-xl border border-[var(--line)] bg-[var(--raised)] font-mono-secret text-sm"
                   >
                     <option value="">Choose an account</option>
                     {maskedList.map((item) => (
@@ -265,7 +271,7 @@ export const RecoverPage: React.FC = () => {
               )}
 
               {errors.length > 0 && (
-                <div role="alert" className="rounded-lg bg-[var(--bad-soft)] text-[var(--bad)] p-3 text-sm">
+                <div role="alert" className="rounded-xl bg-[var(--bad-soft)] text-[var(--bad)] p-3 text-sm">
                   {errors[0]}
                 </div>
               )}
@@ -281,7 +287,7 @@ export const RecoverPage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={busy}
-                  className="flex-1 min-h-[44px] rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] text-sm font-semibold cursor-pointer"
+                  className="btn-glow flex-1 min-h-[44px] rounded-xl text-sm font-semibold cursor-pointer"
                 >
                   {busy ? 'Checking…' : 'Continue'}
                 </button>
@@ -293,7 +299,7 @@ export const RecoverPage: React.FC = () => {
             <form onSubmit={handleVerifyQs} className="space-y-4" autoComplete="off">
               <p className="text-xs text-[var(--muted)]">
                 Account <span className="font-mono-secret">{lookup.masked_username}</span> ·{' '}
-                {lookup.attempts_left} of 3 attempts left in this 8-hour window.
+                {lookup.attempts_left} of 3 attempts remaining.
               </p>
 
               {lookup.rec_data.q.map((qText, idx) => (
@@ -301,22 +307,23 @@ export const RecoverPage: React.FC = () => {
                   <label htmlFor={`rc-a${idx}`} className="block text-sm font-medium">
                     {qText}
                   </label>
-                  <input
+                  <SecretInput
                     id={`rc-a${idx}`}
-                    type="text"
+                    label={`recovery answer ${idx + 1}`}
+                    mono={false}
                     value={recAns[idx]}
                     onChange={(e) => {
                       const next = [...recAns] as [string, string];
                       next[idx] = e.target.value;
                       setRecAns(next);
                     }}
-                    className="w-full min-h-[44px] px-3.5 rounded-lg border border-[var(--line)] bg-[var(--raised)] text-sm"
+                    placeholder="Hidden answer"
                   />
                 </div>
               ))}
 
               {errors.length > 0 && (
-                <div role="alert" className="rounded-lg bg-[var(--bad-soft)] text-[var(--bad)] p-3 text-sm">
+                <div role="alert" className="rounded-xl bg-[var(--bad-soft)] text-[var(--bad)] p-3 text-sm">
                   {errors[0]}
                 </div>
               )}
@@ -333,7 +340,7 @@ export const RecoverPage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={busy}
-                  className="flex-1 min-h-[44px] rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] text-sm font-semibold cursor-pointer"
+                  className="btn-glow flex-1 min-h-[44px] rounded-xl text-sm font-semibold cursor-pointer"
                 >
                   {busy ? 'Verifying…' : 'Verify'}
                 </button>
@@ -347,12 +354,11 @@ export const RecoverPage: React.FC = () => {
                 <label htmlFor="rc-pass" className="block text-sm font-semibold">
                   New master password
                 </label>
-                <input
+                <SecretInput
                   id="rc-pass"
-                  type="password"
+                  label="new master password"
                   value={newPw}
                   onChange={(e) => setNewPw(e.target.value)}
-                  className="w-full min-h-[44px] px-3.5 rounded-lg border border-[var(--line)] bg-[var(--raised)] font-mono-secret text-sm"
                 />
                 <div className="flex items-center gap-3">
                   <div className="flex-1 h-1.5 rounded-full bg-[var(--line)] overflow-hidden">
@@ -360,7 +366,12 @@ export const RecoverPage: React.FC = () => {
                       className="h-full transition-all"
                       style={{
                         width: newPw ? `${strength.score * 100}%` : '0%',
-                        backgroundColor: strength.tone === 'bad' ? 'var(--bad)' : strength.tone === 'warn' ? 'var(--brass)' : 'var(--ok)',
+                        backgroundColor:
+                          strength.tone === 'bad'
+                            ? 'var(--bad)'
+                            : strength.tone === 'warn'
+                              ? 'var(--brass)'
+                              : 'var(--ok)',
                       }}
                     />
                   </div>
@@ -370,18 +381,17 @@ export const RecoverPage: React.FC = () => {
 
               <div className="space-y-1.5">
                 <label htmlFor="rc-pass2" className="block text-sm font-semibold">
-                  Repeat new password
+                  Confirm new password
                 </label>
-                <input
+                <SecretInput
                   id="rc-pass2"
-                  type="password"
+                  label="confirm new password"
                   value={newPw2}
                   onChange={(e) => setNewPw2(e.target.value)}
-                  className="w-full min-h-[44px] px-3.5 rounded-lg border border-[var(--line)] bg-[var(--raised)] font-mono-secret text-sm"
                 />
               </div>
 
-              <div className="rounded-xl border border-[var(--line)] bg-[var(--bg)]/60 p-4 space-y-3">
+              <div className="rounded-xl border border-[var(--line)] bg-[var(--bg)]/50 p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-sm font-semibold">New security questions</span>
                   <button
@@ -390,28 +400,28 @@ export const RecoverPage: React.FC = () => {
                     className="inline-flex items-center gap-1 px-2.5 min-h-[36px] rounded-lg border border-[var(--line)] bg-[var(--surface)] text-xs cursor-pointer"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
-                    Reroll
+                    Shuffle
                   </button>
                 </div>
                 {newQIds.map((qId, idx) => (
                   <div key={qId} className="space-y-1">
                     <label className="text-xs font-medium">{QUESTION_MAP[qId]}</label>
-                    <input
-                      type="text"
+                    <SecretInput
+                      label={`new security answer ${idx + 1}`}
+                      mono={false}
                       value={newSecAns[idx]}
                       onChange={(e) => {
                         const next = [...newSecAns] as [string, string, string];
                         next[idx] = e.target.value;
                         setNewSecAns(next);
                       }}
-                      className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--line)] bg-[var(--raised)] text-sm"
                     />
                   </div>
                 ))}
               </div>
 
               {errors.length > 0 && (
-                <div role="alert" className="rounded-lg bg-[var(--bad-soft)] text-[var(--bad)] p-3 text-sm space-y-1">
+                <div role="alert" className="rounded-xl bg-[var(--bad-soft)] text-[var(--bad)] p-3 text-sm space-y-1">
                   {errors.map((err, i) => (
                     <div key={i}>{err}</div>
                   ))}
@@ -421,13 +431,13 @@ export const RecoverPage: React.FC = () => {
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full min-h-[48px] rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] font-semibold text-sm cursor-pointer"
+                className="btn-glow w-full min-h-[48px] rounded-xl font-semibold text-sm cursor-pointer"
               >
-                {busy ? 'Re-encrypting vault…' : 'Save and return to sign in'}
+                {busy ? 'Saving…' : 'Save and return to sign in'}
               </button>
             </form>
           )}
-        </div>
+        </motion.div>
       </main>
     </div>
   );

@@ -117,10 +117,41 @@ test.describe('Lockbook E2E & Cross-Device Lockout', () => {
   test('landing page renders all 4 protection layers and routes cleanly at 360px+', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('Every login, PIN');
-    await expect(page.getByText('Four layers protecting your vault key')).toBeVisible();
-    await expect(page.getByText('One master password')).toBeVisible();
-    await expect(page.getByText('Two custom recovery questions')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Your passwords and PINs');
+    await expect(page.getByText('Four-Layer Protection')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'One master password' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Two custom recovery questions' })).toBeVisible();
+  });
+
+  test('signup masks all password, security answer, and recovery answer inputs and preserves value on toggle', async ({ page }) => {
+    await page.goto('/signup');
+
+    const pwInput = page.locator('#su-pass');
+    const sec0Input = page.locator('#su-a0');
+    const rec0Input = page.locator('#su-ra0');
+
+    await expect(pwInput).toHaveAttribute('type', 'password');
+    await expect(sec0Input).toHaveAttribute('type', 'password');
+    await expect(rec0Input).toHaveAttribute('type', 'password');
+
+    await pwInput.fill('MySecretPass!99');
+    await page.getByRole('button', { name: 'Show master password' }).click();
+    await expect(pwInput).toHaveAttribute('type', 'text');
+    await expect(pwInput).toHaveValue('MySecretPass!99');
+
+    await page.getByRole('button', { name: 'Hide master password' }).click();
+    await expect(pwInput).toHaveAttribute('type', 'password');
+    await expect(pwInput).toHaveValue('MySecretPass!99');
+
+    await sec0Input.fill('st xavier school');
+    await page.getByRole('button', { name: 'Show security answer 1' }).click();
+    await expect(sec0Input).toHaveAttribute('type', 'text');
+    await expect(sec0Input).toHaveValue('st xavier school');
+
+    await rec0Input.fill('silver compass');
+    await page.getByRole('button', { name: 'Show recovery answer 1' }).click();
+    await expect(rec0Input).toHaveAttribute('type', 'text');
+    await expect(rec0Input).toHaveValue('silver compass');
   });
 
   test('lockout on Device A blocks Device B and handles concurrent failed logins', async ({ browser }) => {

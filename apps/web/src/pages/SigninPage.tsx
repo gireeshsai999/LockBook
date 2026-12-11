@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
+import { motion } from 'framer-motion';
 import * as Dialog from '@radix-ui/react-dialog';
 import { AlertTriangle, ArrowLeft, KeyRound, Lock, Upload, X } from 'lucide-react';
 import { Navbar } from '../components/Navbar';
+import { SecretInput } from '../components/SecretInput';
 import { QUESTION_MAP } from '../crypto/constants';
 import { normalizeAnswer } from '../crypto/utils';
 import { parseAndValidateBackup } from '../crypto/validation';
@@ -89,7 +91,7 @@ export const SigninPage: React.FC = () => {
         try {
           const pre = await preloginCheck(u);
           if (!pre.exists) {
-            setUserErr(`No account named "${u}" was found. Check the spelling, or create an account.`);
+            setUserErr(`No account named "${u}" was found.`);
             return;
           }
           res = await loginStep1(u, password, pre);
@@ -106,7 +108,7 @@ export const SigninPage: React.FC = () => {
       if (offlineMode) {
         res = await offlineUnlockStep1(u, password);
         if (res.reason === 'NOT_FOUND') {
-          setUserErr('You appear offline and no cached vault for this username exists on this device.');
+          setUserErr('Offline mode: no cached vault found on this device for that username.');
           return;
         }
       }
@@ -117,7 +119,7 @@ export const SigninPage: React.FC = () => {
         } else if (res?.reason === 'BAD_PASSWORD') {
           const left = res.attempts_left ?? 0;
           setPassErr(
-            `That password is wrong for ${u}. ${left} attempt${left === 1 ? '' : 's'} left before a temporary lock.`,
+            `Incorrect password. ${left} attempt${left === 1 ? '' : 's'} remaining before temporary lock.`,
           );
         } else {
           setBannerErr('Unable to verify credentials. Please try again.');
@@ -145,7 +147,7 @@ export const SigninPage: React.FC = () => {
     const a0 = normalizeAnswer(ans0);
     const a1 = normalizeAnswer(ans1);
     if (!a0 || !a1) {
-      setBannerErr('Answer both security questions.');
+      setBannerErr('Please answer both security questions.');
       return;
     }
 
@@ -176,7 +178,7 @@ export const SigninPage: React.FC = () => {
         setAns0('');
         setAns1('');
         setBannerErr(
-          'Your username and password are correct, but one or both answers are wrong. Try again with this new pair.',
+          'One or both answers did not match. Try again with these new questions.',
         );
         return;
       }
@@ -195,7 +197,7 @@ export const SigninPage: React.FC = () => {
     e.preventDefault();
     setRestoreErr('');
     if (!parsedBackupQ) {
-      setRestoreErr('Paste a valid Lockbook encrypted backup text.');
+      setRestoreErr('Paste a valid Lockbook encrypted backup.');
       return;
     }
     if (!restorePw || restoreAns.some((a) => normalizeAnswer(a).length < 3)) {
@@ -223,24 +225,34 @@ export const SigninPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--bg)]">
+    <div className="min-h-screen flex flex-col">
       <Navbar />
       <main className="flex-1 max-w-md w-full mx-auto px-4 sm:px-6 py-10 sm:py-16">
-        <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 sm:p-8 shadow-xl space-y-6">
-          <div className="space-y-1.5">
-            <div className="inline-flex items-center gap-2 text-xs font-mono-secret text-[var(--accent)]">
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.25 }}
+          className="vault-card rounded-2xl p-6 sm:p-8 space-y-6"
+        >
+          <div className="space-y-2">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-semibold">
               <Lock className="w-3.5 h-3.5" />
-              {step === 'creds' ? 'STEP 1 OF 2 · CREDENTIALS' : 'STEP 2 OF 2 · SECURITY PAIR'}
+              {step === 'creds' ? 'Step 1 of 2' : 'Step 2 of 2'}
             </div>
             <h1 className="font-display text-2xl font-bold">
-              {step === 'creds' ? 'Sign in to Lockbook' : 'Verify your identity'}
+              {step === 'creds' ? 'Unlock your vault' : 'Verify your identity'}
             </h1>
+            <p className="text-xs text-[var(--muted)]">
+              {step === 'creds'
+                ? 'Enter your username and master password to continue.'
+                : 'Answer two security questions to unlock your encrypted vault.'}
+            </p>
           </div>
 
           {lockNotice && (
             <div
               role="status"
-              className="rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] p-3 text-sm font-medium"
+              className="rounded-xl bg-[var(--accent-soft)] text-[var(--accent)] p-3 text-sm font-medium"
             >
               {lockNotice}
             </div>
@@ -249,7 +261,7 @@ export const SigninPage: React.FC = () => {
           {isOfflineFlow && step === 'qs' && (
             <div
               role="status"
-              className="rounded-lg bg-[var(--brass-soft)] text-[var(--brass)] p-3 text-xs flex items-start gap-2"
+              className="rounded-xl bg-[var(--brass-soft)] text-[var(--brass)] p-3 text-xs flex items-start gap-2"
             >
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>
@@ -261,7 +273,7 @@ export const SigninPage: React.FC = () => {
           {bannerErr && (
             <div
               role="alert"
-              className="rounded-lg bg-[var(--bad-soft)] text-[var(--bad)] p-3 text-sm font-medium"
+              className="rounded-xl bg-[var(--bad-soft)] text-[var(--bad)] p-3 text-sm font-medium"
             >
               {bannerErr}
             </div>
@@ -286,7 +298,7 @@ export const SigninPage: React.FC = () => {
                     setUsername(e.target.value);
                     setUserErr('');
                   }}
-                  className={`w-full min-h-[44px] px-3.5 rounded-lg border bg-[var(--raised)] text-sm ${
+                  className={`w-full min-h-[44px] px-3.5 rounded-xl border bg-[var(--raised)] text-sm focus:outline-none focus:border-[var(--accent)] focus:shadow-[var(--focus-glow)] transition-all ${
                     userErr ? 'border-[var(--bad)]' : 'border-[var(--line)]'
                   }`}
                 />
@@ -301,10 +313,11 @@ export const SigninPage: React.FC = () => {
                 <label htmlFor="in-pass" className="block text-sm font-semibold">
                   Master password
                 </label>
-                <input
+                <SecretInput
                   id="in-pass"
-                  type="password"
+                  label="master password"
                   autoComplete="current-password"
+                  error={passErr}
                   aria-invalid={Boolean(passErr)}
                   aria-describedby={passErr ? 'in-pass-err' : undefined}
                   value={password}
@@ -312,9 +325,6 @@ export const SigninPage: React.FC = () => {
                     setPassword(e.target.value);
                     setPassErr('');
                   }}
-                  className={`w-full min-h-[44px] px-3.5 rounded-lg border bg-[var(--raised)] font-mono-secret text-sm ${
-                    passErr ? 'border-[var(--bad)]' : 'border-[var(--line)]'
-                  }`}
                 />
                 {passErr && (
                   <p id="in-pass-err" role="alert" className="text-xs font-medium text-[var(--bad)]">
@@ -326,39 +336,32 @@ export const SigninPage: React.FC = () => {
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full min-h-[48px] rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] font-semibold text-sm hover:brightness-110 disabled:opacity-60 transition-all cursor-pointer"
+                className="btn-glow w-full min-h-[48px] rounded-xl font-semibold text-sm disabled:opacity-60 cursor-pointer"
               >
                 {busy ? 'Checking…' : 'Continue'}
               </button>
             </form>
           ) : (
             <form onSubmit={handleStep2} className="space-y-4" noValidate autoComplete="off">
-              <p className="text-sm text-[var(--muted)]">
-                Answer these two questions. A different pair is selected on every sign-in.
-              </p>
-
               {challenge?.question_ids.map((qId, idx) => (
                 <div key={qId} className="space-y-1.5">
                   <label htmlFor={`qa-${idx}`} className="block text-sm font-medium">
                     {QUESTION_MAP[qId]}
                   </label>
-                  <input
+                  <SecretInput
                     id={`qa-${idx}`}
-                    type="text"
+                    label={`security answer ${idx + 1}`}
+                    mono={false}
                     autoCapitalize="off"
                     spellCheck={false}
                     value={idx === 0 ? ans0 : ans1}
                     onChange={(e) => (idx === 0 ? setAns0(e.target.value) : setAns1(e.target.value))}
-                    className="w-full min-h-[44px] px-3.5 rounded-lg border border-[var(--line)] bg-[var(--raised)] text-sm"
+                    placeholder="Hidden answer"
                   />
                 </div>
               ))}
 
-              <p className="text-xs text-[var(--muted)]">
-                Capital letters and punctuation don&apos;t matter. The words do.
-              </p>
-
-              <div className="flex gap-2.5 pt-1">
+              <div className="flex gap-2.5 pt-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -374,7 +377,7 @@ export const SigninPage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={busy}
-                  className="flex-1 min-h-[46px] rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] font-semibold text-sm hover:brightness-110 disabled:opacity-60 cursor-pointer"
+                  className="btn-glow flex-1 min-h-[46px] rounded-xl font-semibold text-sm disabled:opacity-60 cursor-pointer"
                 >
                   {busy ? 'Unlocking…' : 'Unlock vault'}
                 </button>
@@ -389,7 +392,7 @@ export const SigninPage: React.FC = () => {
               className="inline-flex items-center gap-1.5 text-[var(--accent)] hover:underline cursor-pointer min-h-[36px]"
             >
               <KeyRound className="w-3.5 h-3.5" />
-              Forgot your username or password?
+              Forgot username or password?
             </button>
             <div>
               Have an encrypted backup?{' '}
@@ -403,13 +406,13 @@ export const SigninPage: React.FC = () => {
               </button>
             </div>
           </div>
-        </div>
+        </motion.div>
       </main>
 
       <Dialog.Root open={restoreOpen} onOpenChange={setRestoreOpen}>
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm" />
-          <Dialog.Content className="fixed z-50 left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[min(560px,calc(100vw-32px))] max-h-[90vh] overflow-y-auto rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 shadow-2xl space-y-4">
+          <Dialog.Content className="fixed z-50 left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[min(560px,calc(100vw-24px))] max-h-[90vh] overflow-y-auto rounded-2xl vault-card p-6 space-y-4">
             <div className="flex items-center justify-between">
               <Dialog.Title className="font-display text-xl font-bold">
                 Restore from encrypted backup
@@ -422,8 +425,7 @@ export const SigninPage: React.FC = () => {
               </Dialog.Close>
             </div>
             <Dialog.Description className="text-xs text-[var(--muted)]">
-              Paste your <code className="font-mono-secret">LOCKBOOK1:</code> or{' '}
-              <code className="font-mono-secret">LOCKBOOK2:</code> backup text. It remains encrypted; enter your master password and security answers to verify and restore it.
+              Paste your encrypted backup text, then enter your master password and security answers to verify and restore it.
             </Dialog.Description>
             <form onSubmit={handleRestore} className="space-y-3.5">
               <textarea
@@ -431,32 +433,31 @@ export const SigninPage: React.FC = () => {
                 onChange={(e) => setBackupText(e.target.value)}
                 rows={4}
                 spellCheck={false}
-                placeholder="LOCKBOOK1:..."
-                className="w-full p-3 rounded-lg border border-[var(--line)] bg-[var(--raised)] font-mono-secret text-xs"
+                placeholder="Paste backup text here…"
+                className="w-full p-3 rounded-xl border border-[var(--line)] bg-[var(--raised)] font-mono-secret text-xs focus:outline-none focus:border-[var(--accent)]"
               />
               {parsedBackupQ && (
                 <>
                   <div className="space-y-1">
                     <label className="text-xs font-semibold">Master password</label>
-                    <input
-                      type="password"
+                    <SecretInput
+                      label="master password"
                       value={restorePw}
                       onChange={(e) => setRestorePw(e.target.value)}
-                      className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--line)] bg-[var(--raised)] text-sm"
                     />
                   </div>
                   {parsedBackupQ.map((qId, idx) => (
                     <div key={qId} className="space-y-1">
                       <label className="text-xs font-medium">{QUESTION_MAP[qId]}</label>
-                      <input
-                        type="text"
+                      <SecretInput
+                        label={`security answer ${idx + 1}`}
+                        mono={false}
                         value={restoreAns[idx]}
                         onChange={(e) => {
                           const next = [...restoreAns] as [string, string, string];
                           next[idx] = e.target.value;
                           setRestoreAns(next);
                         }}
-                        className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--line)] bg-[var(--raised)] text-sm"
                       />
                     </div>
                   ))}
@@ -468,13 +469,13 @@ export const SigninPage: React.FC = () => {
                 </p>
               )}
               <div className="flex justify-end gap-2 pt-2">
-                <Dialog.Close className="px-4 min-h-[44px] rounded-lg border border-[var(--line)] text-sm cursor-pointer">
+                <Dialog.Close className="px-4 min-h-[44px] rounded-xl border border-[var(--line)] text-sm cursor-pointer">
                   Cancel
                 </Dialog.Close>
                 <button
                   type="submit"
                   disabled={restoreBusy}
-                  className="px-5 min-h-[44px] rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] text-sm font-semibold cursor-pointer"
+                  className="btn-glow px-5 min-h-[44px] rounded-xl text-sm font-semibold cursor-pointer"
                 >
                   {restoreBusy ? 'Restoring…' : 'Restore vault'}
                 </button>

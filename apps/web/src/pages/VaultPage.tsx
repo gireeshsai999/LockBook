@@ -10,6 +10,7 @@ import {
   EyeOff,
   Plus,
   Search,
+  ShieldCheck,
   Trash2,
 } from 'lucide-react';
 import { BUILTIN_CATEGORIES } from '../crypto/constants';
@@ -18,7 +19,6 @@ import { EntryInitialTile, getCategoryStyle } from '../components/CategoryBadge'
 import { CommandPalette } from '../components/CommandPalette';
 import { EntryWizardModal } from '../components/EntryWizardModal';
 import { VaultDoorAnimation } from '../components/VaultDoorAnimation';
-import { VaultHealthRing } from '../components/VaultHealthRing';
 import { VaultShell } from '../components/VaultShell';
 import { useRouter } from '../context/RouterContext';
 import { useSession } from '../context/SessionContext';
@@ -48,18 +48,6 @@ function analyzeEntries(entries: VaultEntry[]): Record<string, HealthFlag[]> {
   return result;
 }
 
-function formatDate(iso: string): string {
-  try {
-    return new Date(iso).toLocaleDateString('en-IN', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-    });
-  } catch {
-    return '';
-  }
-}
-
 export const VaultPage: React.FC = () => {
   const { session, saveVaultData, justUnlocked, clearJustUnlocked } = useSession();
   const { showToast } = useToast();
@@ -67,7 +55,6 @@ export const VaultPage: React.FC = () => {
 
   const [search, setSearch] = useState('');
   const [selectedCat, setSelectedCat] = useState('All');
-  const [sortBy, setSortBy] = useState<'name' | 'updated' | 'issues'>('name');
   const [openIds, setOpenIds] = useState<Set<string>>(new Set());
   const [revealedIds, setRevealedIds] = useState<Set<string>>(new Set());
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -79,7 +66,7 @@ export const VaultPage: React.FC = () => {
 
   useEffect(() => {
     if (!justUnlocked) return;
-    const t = window.setTimeout(() => clearJustUnlocked(), 700);
+    const t = window.setTimeout(() => clearJustUnlocked(), 650);
     return () => window.clearTimeout(t);
   }, [justUnlocked, clearJustUnlocked]);
 
@@ -102,31 +89,21 @@ export const VaultPage: React.FC = () => {
   );
 
   const healthMap = useMemo(() => analyzeEntries(entries), [entries]);
-  const reusedCount = entries.filter((e) => healthMap[e.id]?.includes('Reused')).length;
+  const issueCount = entries.filter((e) => (healthMap[e.id]?.length ?? 0) > 0).length;
   const weakCount = entries.filter((e) => healthMap[e.id]?.includes('Weak')).length;
-  const oldCount = entries.filter((e) => healthMap[e.id]?.includes('Old')).length;
 
   const filteredEntries = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const list = entries.filter((e) => {
-      if (selectedCat !== 'All' && e.category !== selectedCat) return false;
-      if (!q) return true;
-      const catText = e.category === 'Other' && e.purpose ? `Other: ${e.purpose}` : e.category;
-      const fieldText = e.fields.map((f) => `${f.label} ${f.secret ? '' : f.value}`).join(' ');
-      return `${e.name} ${catText} ${fieldText}`.toLowerCase().includes(q);
-    });
-
-    return list.sort((a, b) => {
-      if (sortBy === 'updated') {
-        return Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
-      }
-      if (sortBy === 'issues') {
-        const diff = (healthMap[b.id]?.length ?? 0) - (healthMap[a.id]?.length ?? 0);
-        if (diff !== 0) return diff;
-      }
-      return a.name.localeCompare(b.name);
-    });
-  }, [entries, selectedCat, search, sortBy, healthMap]);
+    return entries
+      .filter((e) => {
+        if (selectedCat !== 'All' && e.category !== selectedCat) return false;
+        if (!q) return true;
+        const catText = e.category === 'Other' && e.purpose ? `Other: ${e.purpose}` : e.category;
+        const fieldText = e.fields.map((f) => `${f.label} ${f.secret ? '' : f.value}`).join(' ');
+        return `${e.name} ${catText} ${fieldText}`.toLowerCase().includes(q);
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [entries, selectedCat, search]);
 
   if (!session) return null;
 
@@ -180,11 +157,11 @@ export const VaultPage: React.FC = () => {
     }
 
     if (!copied) {
-      showToast('Copy was blocked. Reveal the value and copy it manually.', 'warn');
+      showToast('Copy was blocked. Reveal the value and copy manually.', 'warn');
       return;
     }
 
-    showToast(`${label} copied. Clears in 25 seconds.`);
+    showToast(`${label} copied (clears in 25s)`);
     if (clipTimerRef.current) window.clearTimeout(clipTimerRef.current);
     clipTimerRef.current = window.setTimeout(() => {
       try {
@@ -204,7 +181,7 @@ export const VaultPage: React.FC = () => {
 
     await saveVaultData({ entries: nextEntries, categories: nextCategories });
     setOpenIds((prev) => new Set(prev).add(entry.id));
-    showToast(exists ? 'Changes saved' : 'Entry saved');
+    showToast(exists ? 'Entry updated' : 'Entry saved');
   };
 
   const handleDeleteEntry = async (entryId: string) => {
@@ -235,7 +212,7 @@ export const VaultPage: React.FC = () => {
             className="fixed inset-0 z-[70] flex items-center justify-center bg-[var(--bg)]/85 backdrop-blur-md pointer-events-none"
           >
             <div className="flex flex-col items-center gap-3">
-              <VaultDoorAnimation unlocked size={160} />
+              <VaultDoorAnimation unlocked size={150} />
               <p className="font-mono-secret text-xs uppercase tracking-widest text-[var(--accent)]">
                 Vault Unlocked
               </p>
@@ -252,157 +229,141 @@ export const VaultPage: React.FC = () => {
           >
             <span className="flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0" />
-              No recovery questions are set up. If you forget your master password you could lose this vault.
+              Recovery questions aren&apos;t set up yet.
             </span>
             <button
               type="button"
               onClick={() => navigate('/settings')}
               className="underline underline-offset-4 font-semibold cursor-pointer"
             >
-              Set them up now
+              Set up now
             </button>
           </div>
         )}
 
-        {/* Top Summary & Health Ring */}
-        <div className="grid lg:grid-cols-[1fr_340px] gap-4 items-stretch">
-          <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-5 flex flex-col justify-between gap-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p className="font-mono-secret text-xs text-[var(--accent)] uppercase tracking-wider">
-                  Encrypted Ledger
-                </p>
-                <h1 className="font-display text-2xl sm:text-3xl font-bold mt-1">
-                  {entries.length} {entries.length === 1 ? 'entry' : 'entries'}
-                </h1>
-              </div>
-
-              <button
-                type="button"
-                disabled={session.offline}
-                onClick={() => {
-                  setEditingEntry(null);
-                  setWizardOpen(true);
-                }}
-                className="inline-flex items-center gap-2 px-4 min-h-[44px] rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] text-sm font-semibold hover:brightness-110 disabled:opacity-50 cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                Add entry
-              </button>
+        {/* Simplified Header */}
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2.5">
+              <h1 className="font-display text-2xl sm:text-3xl font-bold">Your Vault</h1>
+              <span className="px-2.5 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-semibold">
+                {entries.length} {entries.length === 1 ? 'account' : 'accounts'}
+              </span>
             </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative flex-1 min-w-[200px]">
-                <Search className="w-4 h-4 text-[var(--muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="search"
-                  aria-label="Search vault entries"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search by name, category, or field…"
-                  className="w-full min-h-[44px] pl-9 pr-3 rounded-lg border border-[var(--line)] bg-[var(--raised)] text-sm"
-                />
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setPaletteOpen(true)}
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-lg border border-[var(--line)] bg-[var(--raised)] text-xs text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
-              >
-                <Command className="w-3.5 h-3.5" />
-                <span>K</span>
-              </button>
-
-              <select
-                aria-label="Sort entries"
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as 'name' | 'updated' | 'issues')}
-                className="min-h-[44px] px-3 rounded-lg border border-[var(--line)] bg-[var(--raised)] text-xs font-medium"
-              >
-                <option value="name">Sort: A–Z</option>
-                <option value="updated">Sort: Recently updated</option>
-                <option value="issues">Sort: Health issues first</option>
-              </select>
-            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/security')}
+              className="inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer hover:underline"
+              style={{
+                color:
+                  weakCount > 0
+                    ? 'var(--bad)'
+                    : issueCount > 0
+                      ? 'var(--brass)'
+                      : 'var(--ok)',
+              }}
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              {entries.length === 0
+                ? 'Ready to protect your accounts'
+                : issueCount === 0
+                  ? 'All passwords look strong and unique'
+                  : `${issueCount} ${issueCount === 1 ? 'account needs' : 'accounts need'} attention`}
+            </button>
           </div>
 
-          <VaultHealthRing
-            total={entries.length}
-            reused={reusedCount}
-            weak={weakCount}
-            old={oldCount}
-          />
-        </div>
-
-        {/* Category Filter Chips */}
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by category">
           <button
             type="button"
-            aria-pressed={selectedCat === 'All'}
-            onClick={() => setSelectedCat('All')}
-            className={`px-3.5 min-h-[38px] rounded-full border text-xs font-medium transition-colors cursor-pointer ${
-              selectedCat === 'All'
-                ? 'bg-[var(--ink)] text-[var(--bg)] border-[var(--ink)]'
-                : 'border-[var(--line)] text-[var(--muted)] hover:text-[var(--ink)]'
-            }`}
+            disabled={session.offline}
+            onClick={() => {
+              setEditingEntry(null);
+              setWizardOpen(true);
+            }}
+            className="btn-glow inline-flex items-center gap-2 px-5 min-h-[46px] rounded-xl text-sm font-semibold disabled:opacity-50 cursor-pointer"
           >
-            All <span className="font-mono-secret ml-1 opacity-75">{entries.length}</span>
+            <Plus className="w-4 h-4" />
+            Add New Entry
           </button>
-
-          {allCategories.map((cat) => {
-            const count = entries.filter((e) => e.category === cat).length;
-            const style = getCategoryStyle(cat);
-            const active = selectedCat === cat;
-            return (
-              <button
-                key={cat}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setSelectedCat(cat)}
-                className={`inline-flex items-center gap-1.5 px-3.5 min-h-[38px] rounded-full border text-xs font-medium transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-[var(--ink)] text-[var(--bg)] border-[var(--ink)]'
-                    : 'border-[var(--line)] text-[var(--muted)] hover:text-[var(--ink)]'
-                }`}
-              >
-                <span className={`w-2 h-2 rounded-full ${style.dot}`} />
-                {cat}
-                <span className="font-mono-secret opacity-75">{count}</span>
-              </button>
-            );
-          })}
         </div>
 
-        {/* Entry List or Empty State */}
+        {/* Search & Category Filters */}
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-[var(--muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                aria-label="Search accounts"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search websites, apps, or usernames…"
+                className="w-full min-h-[44px] pl-10 pr-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] text-sm focus:outline-none focus:border-[var(--accent)] focus:shadow-[var(--focus-glow)] transition-all"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              aria-label="Open quick search"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 min-h-[44px] rounded-xl border border-[var(--line)] bg-[var(--surface)] text-xs text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
+            >
+              <Command className="w-3.5 h-3.5" />
+              <span>K</span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by category">
+            <button
+              type="button"
+              aria-pressed={selectedCat === 'All'}
+              onClick={() => setSelectedCat('All')}
+              className={`px-3.5 min-h-[36px] rounded-full border text-xs font-medium transition-all cursor-pointer ${
+                selectedCat === 'All'
+                  ? 'bg-[var(--accent)] text-[var(--accent-ink)] border-transparent shadow-[var(--focus-glow)]'
+                  : 'border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--ink)]'
+              }`}
+            >
+              All ({entries.length})
+            </button>
+            {allCategories.map((cat) => {
+              const count = entries.filter((e) => e.category === cat).length;
+              if (count === 0 && !BUILTIN_CATEGORIES.includes(cat as (typeof BUILTIN_CATEGORIES)[number])) {
+                return null;
+              }
+              const style = getCategoryStyle(cat);
+              const active = selectedCat === cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setSelectedCat(cat)}
+                  className={`inline-flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-full border text-xs font-medium transition-all cursor-pointer ${
+                    active
+                      ? 'bg-[var(--accent)] text-[var(--accent-ink)] border-transparent shadow-[var(--focus-glow)]'
+                      : 'border-[var(--line)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  <span className={`w-2 h-2 rounded-full ${active ? 'bg-current' : style.dot}`} />
+                  {cat}
+                  {count > 0 && <span className="opacity-75">({count})</span>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Entries List */}
         {entries.length === 0 ? (
-          <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 sm:p-8 flex flex-col items-start gap-6">
-            <div className="flex items-start gap-4">
-              <svg width="48" height="48" viewBox="0 0 48 48" aria-hidden="true" className="shrink-0">
-                <rect x="4" y="8" width="40" height="32" rx="8" fill="var(--accent-soft)" stroke="var(--accent)" strokeWidth="1.5" />
-                <circle cx="24" cy="22" r="4" fill="var(--accent)" />
-                <path d="M21 26h6l1 7h-8z" fill="var(--accent)" />
-              </svg>
-              <div className="space-y-1">
-                <h2 className="font-display text-xl font-bold">Nothing saved yet</h2>
-                <p className="text-sm text-[var(--muted)] max-w-lg">
-                  Add a bank, app, or website. Each entry stores a username and password, plus optional Transaction, UPI, ATM, or Net Banking PINs and paired logins.
-                </p>
-              </div>
+          <div className="vault-card rounded-2xl p-8 text-center space-y-4">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center">
+              <ShieldCheck className="w-7 h-7" />
             </div>
-
-            <div className="w-full max-w-md rounded-xl border border-dashed border-[var(--line)] bg-[var(--bg)]/50 p-4 space-y-2" aria-hidden="true">
-              <div className="flex items-center justify-between text-xs font-semibold">
-                <span>Example Bank</span>
-                <span className="text-[var(--muted)] font-normal">Preview only</span>
-              </div>
-              {['Username', 'Password', 'Transaction PIN', 'UPI PIN', 'ATM PIN'].map((lbl) => (
-                <div key={lbl} className="flex items-center justify-between py-1 border-b border-dashed border-[var(--line)] last:border-b-0 text-xs">
-                  <span className="text-[var(--muted)]">{lbl}</span>
-                  <span className="font-mono-secret tracking-widest text-[var(--muted)]">••••••••</span>
-                </div>
-              ))}
+            <div className="space-y-1 max-w-md mx-auto">
+              <h2 className="font-display text-xl font-bold">Your vault is empty</h2>
+              <p className="text-sm text-[var(--muted)]">
+                Save your first website, app, or bank login to keep your passwords and PINs protected.
+              </p>
             </div>
-
             <button
               type="button"
               disabled={session.offline}
@@ -410,56 +371,66 @@ export const VaultPage: React.FC = () => {
                 setEditingEntry(null);
                 setWizardOpen(true);
               }}
-              className="px-5 min-h-[46px] rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] text-sm font-semibold cursor-pointer"
+              className="btn-glow inline-flex items-center gap-2 px-5 min-h-[46px] rounded-xl text-sm font-semibold cursor-pointer"
             >
+              <Plus className="w-4 h-4" />
               Add your first entry
             </button>
           </div>
         ) : filteredEntries.length === 0 ? (
-          <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-8 text-center text-sm text-[var(--muted)]">
-            Nothing matches that search or category filter.
+          <div className="vault-card rounded-2xl p-8 text-center text-sm text-[var(--muted)]">
+            No saved accounts match your search or category filter.
           </div>
         ) : (
-          <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] divide-y divide-[var(--line)] overflow-hidden">
+          <div className="space-y-3">
             {filteredEntries.map((entry) => {
               const isOpen = openIds.has(entry.id);
               const flags = healthMap[entry.id] ?? [];
-              const extraCount = entry.fields.filter((f) => f.kind === 'extra').length;
+              const primaryUser = entry.fields.find((f) => f.kind === 'username');
+              const primaryPass = entry.fields.find((f) => f.kind === 'password');
+              const extraFields = entry.fields.filter((f) => f.kind === 'extra');
               const catText =
                 entry.category === 'Other' && entry.purpose
-                  ? `Other: ${entry.purpose}`
+                  ? `Other · ${entry.purpose}`
                   : entry.category;
+              const passShown = primaryPass ? revealedIds.has(primaryPass.id) : false;
 
               return (
-                <article key={entry.id} className="transition-colors">
+                <article
+                  key={entry.id}
+                  className="vault-card rounded-2xl overflow-hidden transition-all"
+                >
                   <button
                     type="button"
                     aria-expanded={isOpen}
                     onClick={() => toggleOpen(entry.id)}
-                    className="w-full flex items-center gap-3.5 px-4 sm:px-5 py-3.5 text-left hover:bg-[var(--raised)]/60 transition-colors cursor-pointer min-h-[64px]"
+                    className="w-full flex items-center gap-3.5 px-4 sm:px-5 py-4 text-left hover:bg-[var(--raised)]/60 transition-colors cursor-pointer min-h-[68px]"
                   >
                     <EntryInitialTile name={entry.name} category={entry.category} />
                     <div className="min-w-0 flex-1">
-                      <div className="font-semibold text-sm sm:text-base truncate">{entry.name}</div>
-                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--muted)] mt-0.5">
-                        <span>{catText}</span>
-                        <span>
-                          {entry.fields.length} saved item{entry.fields.length === 1 ? '' : 's'}
-                          {extraCount > 0 ? ` (${extraCount} extra)` : ''}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-base truncate">{entry.name}</span>
+                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--raised)] border border-[var(--line)] text-[var(--muted)]">
+                          {catText}
                         </span>
                         {flags.map((f) => (
                           <span
                             key={f}
-                            className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                            className={`text-[11px] px-2 py-0.5 rounded-full font-semibold ${
                               f === 'Weak'
                                 ? 'bg-[var(--bad-soft)] text-[var(--bad)]'
                                 : 'bg-[var(--brass-soft)] text-[var(--brass)]'
                             }`}
                           >
-                            {f === 'Old' ? 'Not changed in 6 months' : f}
+                            {f === 'Old' ? '6+ months old' : f}
                           </span>
                         ))}
                       </div>
+                      {primaryUser?.value && (
+                        <p className="text-xs text-[var(--muted)] font-mono-secret truncate mt-0.5">
+                          {primaryUser.value}
+                        </p>
+                      )}
                     </div>
                     <ChevronDown
                       className={`w-4 h-4 text-[var(--muted)] shrink-0 transition-transform duration-200 ${
@@ -469,103 +440,150 @@ export const VaultPage: React.FC = () => {
                   </button>
 
                   {isOpen && (
-                    <div className="px-4 sm:px-5 pb-4 pt-1 sm:pl-[74px] space-y-3">
-                      <dl className="divide-y divide-dashed divide-[var(--line)]">
-                        {entry.fields.map((field) => {
-                          const shown = !field.secret || revealedIds.has(field.id);
-                          return (
-                            <div
-                              key={field.id}
-                              className="py-2.5 grid grid-cols-1 sm:grid-cols-[160px_1fr_auto] gap-1.5 sm:gap-3 items-center"
-                            >
-                              <dt className="text-xs text-[var(--muted)] font-medium">{field.label}</dt>
-                              <dd className="font-mono-secret text-sm break-all">
-                                {shown ? (
-                                  field.value
-                                ) : (
-                                  <span className="tracking-widest text-[var(--muted)]">••••••••</span>
-                                )}
-                              </dd>
-                              <div className="flex items-center gap-1">
-                                {field.secret && (
-                                  <button
-                                    type="button"
-                                    onClick={() => toggleReveal(field.id)}
-                                    aria-label={`${shown ? 'Hide' : 'Show'} ${field.label}`}
-                                    className="inline-flex items-center gap-1 px-2.5 min-h-[36px] rounded-lg text-xs text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--raised)] cursor-pointer"
-                                  >
-                                    {shown ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                                    {shown ? 'Hide' : 'Show'}
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => handleCopy(field.value, field.label)}
-                                  aria-label={`Copy ${field.label}`}
-                                  className="inline-flex items-center gap-1 px-2.5 min-h-[36px] rounded-lg text-xs text-[var(--muted)] hover:text-[var(--accent)] hover:bg-[var(--raised)] cursor-pointer"
-                                >
-                                  <Copy className="w-3.5 h-3.5" />
-                                  Copy
-                                </button>
-                              </div>
+                    <div className="px-4 sm:px-5 pb-4 pt-3 border-t border-[var(--line)] bg-[var(--bg)]/35 space-y-4">
+                      {/* Primary Credentials */}
+                      <div className="grid sm:grid-cols-2 gap-3">
+                        {primaryUser && (
+                          <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3 flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="text-[11px] text-[var(--muted)] font-medium">
+                                Username / Email
+                              </p>
+                              <p className="font-mono-secret text-sm truncate">{primaryUser.value}</p>
                             </div>
-                          );
-                        })}
-                      </dl>
+                            <button
+                              type="button"
+                              onClick={() => handleCopy(primaryUser.value, 'Username')}
+                              className="inline-flex items-center gap-1 px-2.5 min-h-[36px] rounded-lg bg-[var(--raised)] border border-[var(--line)] text-xs font-medium hover:border-[var(--accent)] cursor-pointer shrink-0"
+                            >
+                              <Copy className="w-3.5 h-3.5" />
+                              Copy username
+                            </button>
+                          </div>
+                        )}
 
-                      <div className="pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)]">
-                        <span className="text-xs text-[var(--muted)]">
-                          Updated {formatDate(entry.updatedAt)}
-                        </span>
-
-                        {!session.offline && (
-                          <div className="flex flex-wrap items-center gap-2">
-                            {confirmDeleteId === entry.id ? (
-                              <div className="flex flex-wrap items-center gap-2 text-xs">
-                                <span className="text-[var(--bad)] font-medium">
-                                  Delete {entry.name}?
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteEntry(entry.id)}
-                                  className="px-3 min-h-[36px] rounded-lg bg-[var(--bad)] text-white font-semibold cursor-pointer"
-                                >
-                                  Yes, delete
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmDeleteId(null)}
-                                  className="px-3 min-h-[36px] rounded-lg border border-[var(--line)] cursor-pointer"
-                                >
-                                  Keep it
-                                </button>
-                              </div>
-                            ) : (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingEntry(entry);
-                                    setWizardOpen(true);
-                                  }}
-                                  className="inline-flex items-center gap-1.5 px-3 min-h-[38px] rounded-lg border border-[var(--line)] bg-[var(--raised)] text-xs font-medium hover:border-[var(--accent)] cursor-pointer"
-                                >
-                                  <Edit3 className="w-3.5 h-3.5" />
-                                  Edit
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmDeleteId(entry.id)}
-                                  className="inline-flex items-center gap-1.5 px-3 min-h-[38px] rounded-lg text-xs text-[var(--muted)] hover:text-[var(--bad)] cursor-pointer"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                  Delete
-                                </button>
-                              </>
-                            )}
+                        {primaryPass && (
+                          <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3 flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="text-[11px] text-[var(--muted)] font-medium">Password</p>
+                              <p className="font-mono-secret text-sm truncate">
+                                {passShown ? primaryPass.value : '••••••••••••'}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => toggleReveal(primaryPass.id)}
+                                className="inline-flex items-center gap-1 px-2.5 min-h-[36px] rounded-lg bg-[var(--raised)] border border-[var(--line)] text-xs font-medium hover:border-[var(--accent)] cursor-pointer"
+                              >
+                                {passShown ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                                {passShown ? 'Hide' : 'View password'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleCopy(primaryPass.value, 'Password')}
+                                className="inline-flex items-center gap-1 px-2.5 min-h-[36px] rounded-lg bg-[var(--raised)] border border-[var(--line)] text-xs font-medium hover:border-[var(--accent)] cursor-pointer"
+                              >
+                                <Copy className="w-3.5 h-3.5" />
+                                Copy password
+                              </button>
+                            </div>
                           </div>
                         )}
                       </div>
+
+                      {/* Extra PINs, Paired Logins, or Notes */}
+                      {extraFields.length > 0 && (
+                        <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] divide-y divide-dashed divide-[var(--line)] px-3">
+                          {extraFields.map((field) => {
+                            const shown = !field.secret || revealedIds.has(field.id);
+                            return (
+                              <div
+                                key={field.id}
+                                className="py-2.5 flex flex-wrap items-center justify-between gap-2"
+                              >
+                                <div className="min-w-0">
+                                  <span className="text-xs text-[var(--muted)] block">
+                                    {field.label}
+                                  </span>
+                                  <span className="font-mono-secret text-sm break-all">
+                                    {shown ? field.value : '••••••••'}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-1">
+                                  {field.secret && (
+                                    <button
+                                      type="button"
+                                      onClick={() => toggleReveal(field.id)}
+                                      className="inline-flex items-center gap-1 px-2.5 min-h-[34px] rounded-lg text-xs text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--raised)] cursor-pointer"
+                                    >
+                                      {shown ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                                      {shown ? 'Hide' : 'View'}
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCopy(field.value, field.label)}
+                                    className="inline-flex items-center gap-1 px-2.5 min-h-[34px] rounded-lg text-xs text-[var(--muted)] hover:text-[var(--accent)] hover:bg-[var(--raised)] cursor-pointer"
+                                  >
+                                    <Copy className="w-3.5 h-3.5" />
+                                    Copy
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {/* Edit & Delete Actions */}
+                      {!session.offline && (
+                        <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                          {confirmDeleteId === entry.id ? (
+                            <div className="flex flex-wrap items-center gap-2 text-xs">
+                              <span className="text-[var(--bad)] font-medium">
+                                Delete {entry.name}?
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteEntry(entry.id)}
+                                className="px-3 min-h-[36px] rounded-lg bg-[var(--bad)] text-white font-semibold cursor-pointer"
+                              >
+                                Yes, delete
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="px-3 min-h-[36px] rounded-lg border border-[var(--line)] cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingEntry(entry);
+                                  setWizardOpen(true);
+                                }}
+                                className="inline-flex items-center gap-1.5 px-3.5 min-h-[38px] rounded-xl border border-[var(--line)] bg-[var(--surface)] text-xs font-medium hover:border-[var(--accent)] cursor-pointer"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                                Edit entry
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(entry.id)}
+                                className="inline-flex items-center gap-1.5 px-3.5 min-h-[38px] rounded-xl text-xs text-[var(--muted)] hover:text-[var(--bad)] hover:bg-[var(--bad-soft)] cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                Delete entry
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
                 </article>
@@ -573,11 +591,6 @@ export const VaultPage: React.FC = () => {
             })}
           </div>
         )}
-
-        <footer className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-[var(--muted)] pt-2">
-          <span>Locks automatically after 3 minutes of inactivity.</span>
-          <span>Copied credentials are cleared from the clipboard after 25 seconds.</span>
-        </footer>
       </div>
 
       <EntryWizardModal

@@ -44,7 +44,7 @@ describe('Lockbook Web Crypto & Validation', () => {
     expect(dek.length).toBe(32);
 
     const { wraps, authSecrets } = await createKeyWraps(ACCOUNT_ID, MASTER_PW, ANSWERS, dek, 10_000);
-    expect(Object.keys(wraps)).toEqual(['01', '02', '12']);
+    expect(Object.keys(wraps).sort()).toEqual(['01', '02', '12']);
     expect(authSecrets['01']).not.toBe(authSecrets['02']);
 
     const u01 = await unwrapDekWithPair(ACCOUNT_ID, wraps['01'], MASTER_PW, 'st xavier high school', 'maternal town', 10_000);

@@ -1,6 +1,23 @@
-import React, { useMemo, useState } from 'react';
-import { ArrowLeft, Copy, RefreshCw, ShieldAlert } from 'lucide-react';
-import { QUESTION_BANK, QUESTION_MAP, PBKDF2_ITERATIONS, RECOVERY_PBKDF2_ITERATIONS } from '../crypto/constants';
+import React, { useEffect, useMemo, useState } from 'react';
+import * as Dialog from '@radix-ui/react-dialog';
+import {
+  ArrowLeft,
+  ChevronRight,
+  Copy,
+  RefreshCw,
+  ShieldAlert,
+  Upload,
+  X,
+} from 'lucide-react';
+import { SecretInput } from '../components/SecretInput';
+import { ThemeToggle } from '../components/ThemeToggle';
+import { VaultShell } from '../components/VaultShell';
+import {
+  PBKDF2_ITERATIONS,
+  QUESTION_BANK,
+  QUESTION_MAP,
+  RECOVERY_PBKDF2_ITERATIONS,
+} from '../crypto/constants';
 import { normalizeAnswer, shuffleArray } from '../crypto/utils';
 import {
   createKeyWraps,
@@ -11,6 +28,7 @@ import {
 import {
   getPasswordStrength,
   isValidUsername,
+  parseAndValidateBackup,
   validateMasterPassword,
   validateRecoveryQuestions,
   validateSecurityAnswers,
@@ -19,12 +37,11 @@ import {
   deleteAccountRpc,
   formatLockDuration,
   requestReauthChallenge,
+  restoreBackupToAccount,
   verifyReauthLocally,
   type ReauthChallenge,
 } from '../services/authService';
 import { callRpc } from '../services/supabaseClient';
-import { ThemeToggle } from '../components/ThemeToggle';
-import { VaultShell } from '../components/VaultShell';
 import { useSession } from '../context/SessionContext';
 import { useToast } from '../context/ToastContext';
 import type { BackupAccountRecord, PairKey } from '../types/vault';
@@ -66,6 +83,29 @@ export const SettingsPage: React.FC = () => {
   const [errors, setErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
 
+  // Restore backup modal
+  const [restoreOpen, setRestoreOpen] = useState(false);
+  const [backupText, setBackupText] = useState('');
+  const [restorePw, setRestorePw] = useState('');
+  const [restoreAns, setRestoreAns] = useState<[string, string, string]>(['', '', '']);
+  const [restoreErr, setRestoreErr] = useState('');
+  const [restoreBusy, setRestoreBusy] = useState(false);
+  const [parsedBackupQ, setParsedBackupQ] = useState<[string, string, string] | null>(null);
+
+  useEffect(() => {
+    if (backupText.trim().length > 20) {
+      try {
+        const rec = parseAndValidateBackup(backupText);
+        setParsedBackupQ(rec.q);
+        setRestoreErr('');
+      } catch {
+        setParsedBackupQ(null);
+      }
+    } else {
+      setParsedBackupQ(null);
+    }
+  }, [backupText]);
+
   const backupString = useMemo(() => {
     if (!session) return '';
     const record: BackupAccountRecord = {
@@ -104,7 +144,7 @@ export const SettingsPage: React.FC = () => {
         const ch = await requestReauthChallenge(session.sessionToken);
         setChallenge(ch);
       } catch (err) {
-        setErrors([err instanceof Error ? err.message : 'Could not start re-authentication.']);
+        setErrors([err instanceof Error ? err.message : 'Could not start verification.']);
       }
     }
   };
@@ -174,7 +214,9 @@ export const SettingsPage: React.FC = () => {
 
         if (!rpcRes.ok) {
           if (rpcRes.reason === 'LOCKED') {
-            lockVault(`Too many wrong attempts. Try again in ${formatLockDuration(rpcRes.retry_after_seconds ?? 30)}.`);
+            lockVault(
+              `Too many wrong attempts. Try again in ${formatLockDuration(rpcRes.retry_after_seconds ?? 30)}.`,
+            );
             return;
           }
           setErrors(['The current password or one of the three answers is wrong.']);
@@ -183,7 +225,7 @@ export const SettingsPage: React.FC = () => {
 
         updateSession((prev) => ({ ...prev, wraps }));
         setSub(null);
-        showToast('Master password changed');
+        showToast('Master password updated');
       } catch (err) {
         setErrors([err instanceof Error ? err.message : 'Failed to change master password.']);
       } finally {
@@ -193,7 +235,7 @@ export const SettingsPage: React.FC = () => {
     }
 
     if (!challenge) {
-      setErrors(['Re-authentication challenge is not ready.']);
+      setErrors(['Verification challenge is not ready.']);
       return;
     }
 
@@ -204,11 +246,10 @@ export const SettingsPage: React.FC = () => {
       return;
     }
 
-    // Sub-specific pre-validation
     if (sub === 'username') {
       const trimmed = newUsername.trim();
       if (!isValidUsername(trimmed)) {
-        setErrors(['New username must be 3 to 24 letters, numbers, dots, dashes or underscores.']);
+        setErrors(['Username must be 3 to 24 letters, numbers, dots, dashes or underscores.']);
         return;
       }
       if (trimmed === session.username) {
@@ -253,7 +294,9 @@ export const SettingsPage: React.FC = () => {
 
         if (!res.ok) {
           if (res.reason === 'LOCKED') {
-            lockVault(`Too many wrong attempts. Try again in ${formatLockDuration(res.retry_after_seconds ?? 30)}.`);
+            lockVault(
+              `Too many wrong attempts. Try again in ${formatLockDuration(res.retry_after_seconds ?? 30)}.`,
+            );
             return;
           }
           if (res.reason === 'USERNAME_TAKEN') {
@@ -263,12 +306,12 @@ export const SettingsPage: React.FC = () => {
             return;
           }
           if (res.next_challenge) setChallenge(res.next_challenge);
-          setErrors(['Re-authentication failed. Try again with the new questions.']);
+          setErrors(['Verification failed. Try again with the new questions.']);
           return;
         }
         updateSession((prev) => ({ ...prev, username: res.username ?? newUsername.trim() }));
         setSub(null);
-        showToast('Username changed');
+        showToast('Username updated');
       } else if (sub === 'secq') {
         const normSec = newSecAns.map(normalizeAnswer) as [string, string, string];
         const { wraps, authSecrets } = await createKeyWraps(
@@ -293,16 +336,18 @@ export const SettingsPage: React.FC = () => {
         });
         if (!res.ok) {
           if (res.reason === 'LOCKED') {
-            lockVault(`Too many wrong attempts. Try again in ${formatLockDuration(res.retry_after_seconds ?? 30)}.`);
+            lockVault(
+              `Too many wrong attempts. Try again in ${formatLockDuration(res.retry_after_seconds ?? 30)}.`,
+            );
             return;
           }
           if (res.next_challenge) setChallenge(res.next_challenge);
-          setErrors(['Re-authentication failed. Try again with the new questions.']);
+          setErrors(['Verification failed. Try again with the new questions.']);
           return;
         }
         updateSession((prev) => ({ ...prev, q: newQIds, wraps }));
         setSub(null);
-        showToast('Security questions changed');
+        showToast('Security questions updated');
       } else if (sub === 'recq') {
         const trimmedQ = [newRecQ[0].trim(), newRecQ[1].trim()] as [string, string];
         const normRA = newRecA.map(normalizeAnswer) as [string, string];
@@ -327,11 +372,13 @@ export const SettingsPage: React.FC = () => {
         });
         if (!res.ok) {
           if (res.reason === 'LOCKED') {
-            lockVault(`Too many wrong attempts. Try again in ${formatLockDuration(res.retry_after_seconds ?? 30)}.`);
+            lockVault(
+              `Too many wrong attempts. Try again in ${formatLockDuration(res.retry_after_seconds ?? 30)}.`,
+            );
             return;
           }
           if (res.next_challenge) setChallenge(res.next_challenge);
-          setErrors(['Re-authentication failed. Try again with the new questions.']);
+          setErrors(['Verification failed. Try again with the new questions.']);
           return;
         }
         updateSession((prev) => ({ ...prev, hasRec: true, recQuestions: trimmedQ }));
@@ -346,11 +393,13 @@ export const SettingsPage: React.FC = () => {
         );
         if (!res.ok) {
           if (res.reason === 'LOCKED') {
-            lockVault(`Too many wrong attempts. Try again in ${formatLockDuration(res.retry_after_seconds ?? 30)}.`);
+            lockVault(
+              `Too many wrong attempts. Try again in ${formatLockDuration(res.retry_after_seconds ?? 30)}.`,
+            );
             return;
           }
           if (res.next_challenge) setChallenge(res.next_challenge);
-          setErrors(['Re-authentication failed. Try again with the new questions.']);
+          setErrors(['Verification failed. Try again with the new questions.']);
           return;
         }
         lockVault('Account deleted permanently.');
@@ -362,60 +411,88 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
+  const handleRestore = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRestoreErr('');
+    if (!parsedBackupQ) {
+      setRestoreErr('Paste a valid LockBook encrypted backup.');
+      return;
+    }
+    if (!restorePw || restoreAns.some((a) => normalizeAnswer(a).length < 3)) {
+      setRestoreErr('Enter the backup master password and all three security answers.');
+      return;
+    }
+    setRestoreBusy(true);
+    try {
+      const { username: restoredUser } = await restoreBackupToAccount({
+        backupText,
+        password: restorePw,
+        pair: [0, 1],
+        answers: [restoreAns[0], restoreAns[1]],
+        allThreeAnswers: restoreAns,
+      });
+      setRestoreOpen(false);
+      setBackupText('');
+      setRestorePw('');
+      setRestoreAns(['', '', '']);
+      showToast(`Backup restored for ${restoredUser}`);
+    } catch (err) {
+      setRestoreErr(err instanceof Error ? err.message : 'Could not restore backup.');
+    } finally {
+      setRestoreBusy(false);
+    }
+  };
+
   const pwStrength = getPasswordStrength(newPw);
 
   return (
     <VaultShell>
       <div className="max-w-2xl space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="font-mono-secret text-xs text-[var(--accent)] uppercase tracking-wider">
-              Account &amp; Security
-            </p>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold mt-1">Security Settings</h1>
-          </div>
-          <ThemeToggle />
+        <div>
+          <h1 className="font-display text-2xl sm:text-3xl font-bold">Settings</h1>
+          <p className="text-sm text-[var(--muted)] mt-1">
+            Manage your account, security questions, backups, and appearance.
+          </p>
         </div>
 
         {sub ? (
-          <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-6 space-y-5">
+          <div className="vault-card rounded-2xl p-5 sm:p-6 space-y-5">
             <button
               type="button"
               onClick={() => setSub(null)}
-              className="inline-flex items-center gap-1.5 text-sm text-[var(--accent)] hover:underline cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--accent)] hover:underline cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
-              Back to security settings
+              Back to settings
             </button>
 
             <form onSubmit={handleSubmitSub} className="space-y-4" autoComplete="off">
               {sub !== 'password' && challenge && (
-                <div className="rounded-xl border border-[var(--line)] bg-[var(--bg)]/60 p-4 space-y-3">
+                <div className="rounded-xl border border-[var(--line)] bg-[var(--bg)]/50 p-4 space-y-3">
                   <div>
-                    <h2 className="text-sm font-semibold">First, confirm it&apos;s you</h2>
+                    <h2 className="text-sm font-semibold">Confirm it&apos;s you</h2>
                     <p className="text-xs text-[var(--muted)]">
-                      Enter your master password and answer these two shuffled questions.
+                      Enter your master password and answer these two security questions.
                     </p>
                   </div>
                   <div className="space-y-1">
                     <label className="text-xs font-semibold">Current master password</label>
-                    <input
-                      type="password"
+                    <SecretInput
+                      label="current master password"
                       value={reauthPw}
                       onChange={(e) => setReauthPw(e.target.value)}
-                      className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--line)] bg-[var(--raised)] text-sm"
                     />
                   </div>
                   {challenge.question_ids.map((qId, idx) => (
                     <div key={qId} className="space-y-1">
                       <label className="text-xs font-medium">{QUESTION_MAP[qId]}</label>
-                      <input
-                        type="text"
+                      <SecretInput
+                        label={`security answer ${idx + 1}`}
+                        mono={false}
                         value={idx === 0 ? reauthA0 : reauthA1}
                         onChange={(e) =>
                           idx === 0 ? setReauthA0(e.target.value) : setReauthA1(e.target.value)
                         }
-                        className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--line)] bg-[var(--raised)] text-sm"
                       />
                     </div>
                   ))}
@@ -430,7 +507,7 @@ export const SettingsPage: React.FC = () => {
                     maxLength={24}
                     value={newUsername}
                     onChange={(e) => setNewUsername(e.target.value)}
-                    className="w-full min-h-[44px] px-3.5 rounded-lg border border-[var(--line)] bg-[var(--raised)] text-sm"
+                    className="w-full min-h-[44px] px-3.5 rounded-xl border border-[var(--line)] bg-[var(--raised)] text-sm focus:outline-none focus:border-[var(--accent)]"
                   />
                 </div>
               )}
@@ -438,39 +515,37 @@ export const SettingsPage: React.FC = () => {
               {sub === 'password' && (
                 <div className="space-y-3">
                   <p className="text-xs text-[var(--muted)]">
-                    Changing your master password requires your current password and all three security answers.
+                    To update your master password, enter your current password and all three security answers.
                   </p>
                   <div className="space-y-1">
                     <label className="text-xs font-semibold">Current master password</label>
-                    <input
-                      type="password"
+                    <SecretInput
+                      label="current master password"
                       value={oldPw}
                       onChange={(e) => setOldPw(e.target.value)}
-                      className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--line)] bg-[var(--raised)] text-sm"
                     />
                   </div>
                   {session.q.map((qId, idx) => (
                     <div key={qId} className="space-y-1">
                       <label className="text-xs font-medium">{QUESTION_MAP[qId]}</label>
-                      <input
-                        type="text"
+                      <SecretInput
+                        label={`security answer ${idx + 1}`}
+                        mono={false}
                         value={allSecAns[idx]}
                         onChange={(e) => {
                           const next = [...allSecAns] as [string, string, string];
                           next[idx] = e.target.value;
                           setAllSecAns(next);
                         }}
-                        className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--line)] bg-[var(--raised)] text-sm"
                       />
                     </div>
                   ))}
                   <div className="space-y-1.5 pt-2">
                     <label className="text-xs font-semibold">New master password</label>
-                    <input
-                      type="password"
+                    <SecretInput
+                      label="new master password"
                       value={newPw}
                       onChange={(e) => setNewPw(e.target.value)}
-                      className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--line)] bg-[var(--raised)] font-mono-secret text-sm"
                     />
                     <div className="flex items-center gap-2">
                       <div className="flex-1 h-1.5 rounded-full bg-[var(--line)] overflow-hidden">
@@ -491,19 +566,18 @@ export const SettingsPage: React.FC = () => {
                     </div>
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs font-semibold">Repeat new password</label>
-                    <input
-                      type="password"
+                    <label className="text-xs font-semibold">Confirm new password</label>
+                    <SecretInput
+                      label="confirm new password"
                       value={newPw2}
                       onChange={(e) => setNewPw2(e.target.value)}
-                      className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--line)] bg-[var(--raised)] font-mono-secret text-sm"
                     />
                   </div>
                 </div>
               )}
 
               {sub === 'secq' && (
-                <div className="rounded-xl border border-[var(--line)] bg-[var(--bg)]/60 p-4 space-y-3">
+                <div className="rounded-xl border border-[var(--line)] bg-[var(--bg)]/50 p-4 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-sm font-semibold">New security questions</span>
                     <button
@@ -512,21 +586,21 @@ export const SettingsPage: React.FC = () => {
                       className="inline-flex items-center gap-1 px-2.5 min-h-[36px] rounded-lg border border-[var(--line)] text-xs cursor-pointer"
                     >
                       <RefreshCw className="w-3.5 h-3.5" />
-                      Reroll
+                      Shuffle
                     </button>
                   </div>
                   {newQIds.map((qId, idx) => (
                     <div key={qId} className="space-y-1">
                       <label className="text-xs font-medium">{QUESTION_MAP[qId]}</label>
-                      <input
-                        type="text"
+                      <SecretInput
+                        label={`new security answer ${idx + 1}`}
+                        mono={false}
                         value={newSecAns[idx]}
                         onChange={(e) => {
                           const next = [...newSecAns] as [string, string, string];
                           next[idx] = e.target.value;
                           setNewSecAns(next);
                         }}
-                        className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--line)] bg-[var(--raised)] text-sm"
                       />
                     </div>
                   ))}
@@ -546,18 +620,18 @@ export const SettingsPage: React.FC = () => {
                           next[idx] = e.target.value;
                           setNewRecQ(next);
                         }}
-                        className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--line)] bg-[var(--raised)] text-sm"
+                        className="w-full min-h-[44px] px-3.5 rounded-xl border border-[var(--line)] bg-[var(--raised)] text-sm"
                       />
                       <label className="text-xs text-[var(--muted)]">Answer</label>
-                      <input
-                        type="text"
+                      <SecretInput
+                        label={`recovery answer ${idx + 1}`}
+                        mono={false}
                         value={newRecA[idx]}
                         onChange={(e) => {
                           const next = [...newRecA] as [string, string];
                           next[idx] = e.target.value;
                           setNewRecA(next);
                         }}
-                        className="w-full min-h-[44px] px-3 rounded-lg border border-[var(--line)] bg-[var(--raised)] text-sm"
                       />
                     </div>
                   ))}
@@ -568,13 +642,13 @@ export const SettingsPage: React.FC = () => {
                 <div className="rounded-xl bg-[var(--brass-soft)] text-[var(--brass)] p-3.5 text-xs flex items-start gap-2">
                   <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>
-                    This permanently deletes your encrypted vault from the server and this browser. Copy an encrypted backup first if you might need it later.
+                    This permanently deletes your account and all saved entries. Export a backup first if you want to keep a copy.
                   </span>
                 </div>
               )}
 
               {errors.length > 0 && (
-                <div role="alert" className="rounded-lg bg-[var(--bad-soft)] text-[var(--bad)] p-3 text-xs space-y-1">
+                <div role="alert" className="rounded-xl bg-[var(--bad-soft)] text-[var(--bad)] p-3 text-xs space-y-1">
                   {errors.map((err, i) => (
                     <div key={i}>{err}</div>
                   ))}
@@ -585,13 +659,11 @@ export const SettingsPage: React.FC = () => {
                 type="submit"
                 disabled={busy}
                 className={`px-5 min-h-[44px] rounded-xl text-sm font-semibold cursor-pointer ${
-                  sub === 'delete'
-                    ? 'bg-[var(--bad)] text-white'
-                    : 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                  sub === 'delete' ? 'bg-[var(--bad)] text-white' : 'btn-glow'
                 }`}
               >
                 {busy
-                  ? 'Working…'
+                  ? 'Saving…'
                   : sub === 'delete'
                     ? 'Delete account permanently'
                     : 'Save changes'}
@@ -599,64 +671,234 @@ export const SettingsPage: React.FC = () => {
             </form>
           </div>
         ) : (
-          <>
-            <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] divide-y divide-[var(--line)] overflow-hidden">
-              {[
-                { id: 'username' as const, title: 'Change username', desc: `Currently ${session.username}` },
-                { id: 'password' as const, title: 'Change master password', desc: 'Requires your current password and all three answers' },
-                { id: 'secq' as const, title: 'Change security questions and answers', desc: 'The three questions asked at sign-in' },
-                {
-                  id: 'recq' as const,
-                  title: `${session.hasRec ? 'Change' : 'Set up'} recovery questions and answers`,
-                  desc: session.hasRec ? 'Used if you forget your username or password' : 'Not set up yet',
-                },
-                { id: 'delete' as const, title: 'Delete account', desc: 'Permanently remove your account and encrypted vault', danger: true },
-              ].map((item) => (
+          <div className="space-y-6">
+            {/* Account Section */}
+            <section className="space-y-2.5">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)] px-1">
+                Account
+              </h2>
+              <div className="vault-card rounded-2xl divide-y divide-[var(--line)] overflow-hidden">
                 <button
-                  key={item.id}
                   type="button"
-                  onClick={() => openSub(item.id)}
-                  className="w-full text-left px-5 py-4 hover:bg-[var(--raised)] transition-colors cursor-pointer min-h-[60px]"
+                  onClick={() => openSub('username')}
+                  className="w-full flex items-center justify-between gap-3 px-5 py-4 text-left hover:bg-[var(--raised)] transition-colors cursor-pointer"
                 >
-                  <div className={`font-semibold text-sm ${item.danger ? 'text-[var(--bad)]' : ''}`}>
-                    {item.title}
+                  <div>
+                    <div className="font-semibold text-sm">Change username</div>
+                    <div className="text-xs text-[var(--muted)] mt-0.5">
+                      Signed in as <span className="font-mono-secret">{session.username}</span>
+                    </div>
                   </div>
-                  <div className="text-xs text-[var(--muted)] mt-0.5">{item.desc}</div>
+                  <ChevronRight className="w-4 h-4 text-[var(--muted)]" />
                 </button>
-              ))}
-            </div>
+                <button
+                  type="button"
+                  onClick={() => openSub('password')}
+                  className="w-full flex items-center justify-between gap-3 px-5 py-4 text-left hover:bg-[var(--raised)] transition-colors cursor-pointer"
+                >
+                  <div>
+                    <div className="font-semibold text-sm">Change master password</div>
+                    <div className="text-xs text-[var(--muted)] mt-0.5">
+                      Update the main password that unlocks your vault
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-[var(--muted)]" />
+                </button>
+              </div>
+            </section>
 
-            <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 space-y-3">
-              <h2 className="font-display text-lg font-bold">Encrypted Backup</h2>
-              <p className="text-xs text-[var(--muted)]">
-                This text contains your encrypted key wraps and vault metadata. Plaintext vault data is never exported.
-              </p>
-              <textarea
-                readOnly
-                aria-label="Encrypted backup text"
-                value={backupString}
-                rows={4}
-                className="w-full p-3 rounded-lg border border-[var(--line)] bg-[var(--raised)] font-mono-secret text-xs break-all"
-              />
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(backupString);
-                    showToast('Encrypted backup copied');
-                  } catch {
-                    showToast('Copy blocked. Select and copy the backup manually.', 'warn');
-                  }
-                }}
-                className="inline-flex items-center gap-2 px-4 min-h-[44px] rounded-xl border border-[var(--line)] bg-[var(--raised)] text-sm font-medium hover:border-[var(--accent)] cursor-pointer"
-              >
-                <Copy className="w-4 h-4" />
-                Copy encrypted backup
-              </button>
-            </div>
-          </>
+            {/* Security Section */}
+            <section className="space-y-2.5">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)] px-1">
+                Security
+              </h2>
+              <div className="vault-card rounded-2xl divide-y divide-[var(--line)] overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => openSub('secq')}
+                  className="w-full flex items-center justify-between gap-3 px-5 py-4 text-left hover:bg-[var(--raised)] transition-colors cursor-pointer"
+                >
+                  <div>
+                    <div className="font-semibold text-sm">Change security questions</div>
+                    <div className="text-xs text-[var(--muted)] mt-0.5">
+                      Pick three new sign-in questions and answers
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-[var(--muted)]" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openSub('recq')}
+                  className="w-full flex items-center justify-between gap-3 px-5 py-4 text-left hover:bg-[var(--raised)] transition-colors cursor-pointer"
+                >
+                  <div>
+                    <div className="font-semibold text-sm">
+                      {session.hasRec ? 'Change recovery questions' : 'Set up recovery questions'}
+                    </div>
+                    <div className="text-xs text-[var(--muted)] mt-0.5">
+                      {session.hasRec
+                        ? 'Used if you ever forget your username or password'
+                        : 'Recommended in case you forget your password'}
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-[var(--muted)]" />
+                </button>
+                <div className="px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="font-semibold text-sm">Appearance &amp; Auto-lock</div>
+                    <div className="text-xs text-[var(--muted)] mt-0.5">
+                      Automatically locks after 3 minutes of inactivity
+                    </div>
+                  </div>
+                  <ThemeToggle />
+                </div>
+              </div>
+            </section>
+
+            {/* Backup Section */}
+            <section className="space-y-2.5">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)] px-1">
+                Backup
+              </h2>
+              <div className="vault-card rounded-2xl p-5 space-y-4">
+                <div>
+                  <div className="font-semibold text-sm">Export encrypted backup</div>
+                  <p className="text-xs text-[var(--muted)] mt-0.5">
+                    Save a copy of your vault. It stays protected by your master password and answers.
+                  </p>
+                </div>
+                <textarea
+                  readOnly
+                  aria-label="Encrypted backup text"
+                  value={backupString}
+                  rows={3}
+                  className="w-full p-3 rounded-xl border border-[var(--line)] bg-[var(--raised)] font-mono-secret text-xs break-all"
+                />
+                <div className="flex flex-wrap gap-2.5">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(backupString);
+                        showToast('Encrypted backup copied');
+                      } catch {
+                        showToast('Copy blocked. Select and copy manually.', 'warn');
+                      }
+                    }}
+                    className="inline-flex items-center gap-2 px-4 min-h-[42px] rounded-xl border border-[var(--line)] bg-[var(--raised)] text-sm font-medium hover:border-[var(--accent)] cursor-pointer"
+                  >
+                    <Copy className="w-4 h-4" />
+                    Copy backup
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRestoreOpen(true)}
+                    className="inline-flex items-center gap-2 px-4 min-h-[42px] rounded-xl border border-[var(--line)] bg-[var(--raised)] text-sm font-medium hover:border-[var(--accent)] cursor-pointer"
+                  >
+                    <Upload className="w-4 h-4" />
+                    Import / Restore backup
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            {/* Danger Zone */}
+            <section className="space-y-2.5">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--bad)] px-1">
+                Danger Zone
+              </h2>
+              <div className="vault-card rounded-2xl overflow-hidden border-[var(--bad)]/30">
+                <button
+                  type="button"
+                  onClick={() => openSub('delete')}
+                  className="w-full flex items-center justify-between gap-3 px-5 py-4 text-left hover:bg-[var(--bad-soft)]/40 transition-colors cursor-pointer"
+                >
+                  <div>
+                    <div className="font-semibold text-sm text-[var(--bad)]">Delete account</div>
+                    <div className="text-xs text-[var(--muted)] mt-0.5">
+                      Permanently remove your account and all saved entries
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-[var(--bad)]" />
+                </button>
+              </div>
+            </section>
+          </div>
         )}
       </div>
+
+      <Dialog.Root open={restoreOpen} onOpenChange={setRestoreOpen}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm" />
+          <Dialog.Content className="fixed z-50 left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[min(540px,calc(100vw-24px))] max-h-[90vh] overflow-y-auto rounded-2xl vault-card p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <Dialog.Title className="font-display text-xl font-bold">
+                Import / Restore Backup
+              </Dialog.Title>
+              <Dialog.Close
+                aria-label="Close restore dialog"
+                className="touch-target inline-flex items-center justify-center rounded-lg text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </Dialog.Close>
+            </div>
+            <form onSubmit={handleRestore} className="space-y-3.5">
+              <textarea
+                value={backupText}
+                onChange={(e) => setBackupText(e.target.value)}
+                rows={4}
+                spellCheck={false}
+                placeholder="Paste encrypted backup text…"
+                className="w-full p-3 rounded-xl border border-[var(--line)] bg-[var(--raised)] font-mono-secret text-xs"
+              />
+              {parsedBackupQ && (
+                <>
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold">Master password</label>
+                    <SecretInput
+                      label="backup master password"
+                      value={restorePw}
+                      onChange={(e) => setRestorePw(e.target.value)}
+                    />
+                  </div>
+                  {parsedBackupQ.map((qId, idx) => (
+                    <div key={qId} className="space-y-1">
+                      <label className="text-xs font-medium">{QUESTION_MAP[qId]}</label>
+                      <SecretInput
+                        label={`backup security answer ${idx + 1}`}
+                        mono={false}
+                        value={restoreAns[idx]}
+                        onChange={(e) => {
+                          const next = [...restoreAns] as [string, string, string];
+                          next[idx] = e.target.value;
+                          setRestoreAns(next);
+                        }}
+                      />
+                    </div>
+                  ))}
+                </>
+              )}
+              {restoreErr && (
+                <p role="alert" className="text-xs text-[var(--bad)] font-medium">
+                  {restoreErr}
+                </p>
+              )}
+              <div className="flex justify-end gap-2 pt-2">
+                <Dialog.Close className="px-4 min-h-[44px] rounded-xl border border-[var(--line)] text-sm cursor-pointer">
+                  Cancel
+                </Dialog.Close>
+                <button
+                  type="submit"
+                  disabled={restoreBusy}
+                  className="btn-glow px-5 min-h-[44px] rounded-xl text-sm font-semibold cursor-pointer"
+                >
+                  {restoreBusy ? 'Restoring…' : 'Restore'}
+                </button>
+              </div>
+            </form>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
     </VaultShell>
   );
 };
