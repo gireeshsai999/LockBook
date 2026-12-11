@@ -154,6 +154,17 @@ test.describe('Lockbook E2E & Cross-Device Lockout', () => {
       return Boolean(reg.active);
     });
     expect(swRegistered).toBe(true);
+
+    const dalRes = await request.get('/.well-known/assetlinks.json');
+    expect(dalRes.ok()).toBe(true);
+    const dalJson = (await dalRes.json()) as Array<{
+      relation: string[];
+      target: { namespace: string; package_name: string; sha256_cert_fingerprints: string[] };
+    }>;
+    expect(dalJson[0]?.target.package_name).toBe('app.vercel.lockbook_sigma.twa');
+    expect(dalJson[0]?.target.sha256_cert_fingerprints[0]).toBe(
+      '28:67:A6:95:A9:93:92:36:3A:47:72:CE:5E:91:A1:88:EA:99:77:E3:95:19:C8:64:88:05:AC:D8:55:39:24:70',
+    );
   });
 
   test('signup masks all password, security answer, and recovery answer inputs and preserves value on toggle', async ({ page }) => {

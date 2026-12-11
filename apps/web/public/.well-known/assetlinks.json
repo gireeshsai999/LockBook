@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.vercel.lockbook_sigma.twa",
+      "sha256_cert_fingerprints": [
+        "28:67:A6:95:A9:93:92:36:3A:47:72:CE:5E:91:A1:88:EA:99:77:E3:95:19:C8:64:88:05:AC:D8:55:39:24:70"
+      ]
+    }
+  }
+]
